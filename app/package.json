@@ -1,0 +1,148 @@
+{
+  "name": "deskspace",
+  "version": "0.2.0",
+  "description": "A visual home for your projects",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build",
+    "start": "vite build && electron .",
+    "web": "vite",
+    "dist": "vite build && electron-builder --win",
+    "test": "node --test test/*.test.cjs",
+    "smoke": "vite build && node scripts/run-smoke.cjs",
+    "smoke:windows": "vite build && node scripts/run-smoke.cjs windows",
+    "build:mac-helper": "swiftc -O -o native/mac/deskspace-windows native/mac/DeskspaceWindows.swift -framework AppKit -framework ApplicationServices",
+    "dist:mac": "bash scripts/build-mac.sh",
+    "smoke:photo": "vite build && node scripts/run-smoke.cjs photo",
+    "smoke:particles": "vite build && node scripts/run-smoke.cjs particles",
+    "make-icons": "electron scripts/make-icons.cjs",
+    "smoke:dialogs": "vite build && node scripts/run-smoke.cjs dialogs",
+    "smoke:ui": "vite build && node scripts/run-smoke.cjs ui",
+    "check:mac": "node scripts/mac-check.cjs"
+  },
+  "keywords": [],
+  "author": "Deskspace",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "koffi": "^3.3.8"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource/sora": "^5.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "axe-core": "^4.14.1",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.0"
+  },
+  "allowScripts": {
+    "electron@45.5.0": true,
+    "koffi@3.3.8": true
+  },
+  "productName": "Deskspace",
+  "private": true,
+  "build": {
+    "appId": "app.deskspace.desktop",
+    "productName": "Deskspace",
+    "copyright": "Deskspace",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json",
+      "build/icon.ico",
+      "build/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "../LICENSES.md",
+        "to": "licenses/LICENSES.md"
+      },
+      {
+        "from": "node_modules/@fontsource-variable/inter/LICENSE",
+        "to": "licenses/Inter-OFL.txt"
+      },
+      {
+        "from": "node_modules/@fontsource/sora/LICENSE",
+        "to": "licenses/Sora-OFL.txt"
+      },
+      {
+        "from": "node_modules/koffi/LICENSE.txt",
+        "to": "licenses/koffi-MIT.txt"
+      },
+      {
+        "from": "node_modules/react/LICENSE",
+        "to": "licenses/React-MIT.txt"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Deskspace",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "Deskspace-${version}-portable.exe"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg"
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "extraResources": [
+        {
+          "from": "native/mac/deskspace-windows",
+          "to": "deskspace-windows"
+        }
+      ],
+      "extendInfo": {
+        "NSCameraUsageDescription": "Deskspace uses the camera only when you choose Take a photo for your desk frame."
+      },
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "minimumSystemVersion": "12.0"
+    },
+    "dmg": {
+      "title": "Deskspace ${version}",
+      "contents": [
+        {
+          "x": 150,
+          "y": 190
+        },
+        {
+          "x": 390,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ],
+      "window": {
+        "width": 540,
+        "height": 380
+      }
+    }
+  }
+}

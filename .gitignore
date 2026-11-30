@@ -1,0 +1,22 @@
+# Dependencies and build output (rebuilt from package-lock.json)
+node_modules/
+app/dist/
+app/release/
+spikes/dist/
+
+# Test output and local results (can contain window titles from this PC)
+app/test-output/
+app/smoke-result.json
+spikes/results-*.json
+spikes/.snap.json
+
+# Built on the Mac by scripts/build-mac.sh
+app/native/mac/deskspace-windows
+
+# Packaged copy of this repo for the Mac
+deskspace-mac-source.zip
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+*.log

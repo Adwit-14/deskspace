@@ -1,0 +1,6 @@
+node_modules/
+dist/
+release/
+smoke-result.json
+native/mac/deskspace-windows
+test-output/

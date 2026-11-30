@@ -1,0 +1,65 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Deskspace spikes</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<style>
+body{font:14px system-ui;margin:16px;background:#F4EFE6;color:#1B1A17}
+button{margin:4px 8px 4px 0;padding:8px 12px;border-radius:10px;border:1px solid #E3DACB;background:#FFFBF3;cursor:pointer}
+section{background:#FFFBF3;border-radius:14px;padding:12px 16px;margin-bottom:12px}
+video,img,canvas{max-width:320px;border-radius:12px;display:block;margin-top:8px}
+pre{white-space:pre-wrap;font-size:12px}
+label{display:block}
+</style></head>
+<body>
+<section>
+  <h3>Windows (spikes 2-4)</h3>
+  <button id="list">List windows</button><button id="min">Minimize ticked</button><button id="res">Restore minimized</button>
+  <div id="wins"></div><pre id="wlog"></pre>
+</section>
+<section>
+  <h3>Photo (spike 5)</h3>
+  <button id="upload">Upload from device</button><button id="cam">Take a photo</button><button id="snap" disabled>Capture</button><button id="stop">Stop camera</button>
+  <pre id="clog"></pre>
+  <video id="v" autoplay playsinline muted></video><canvas id="c" hidden></canvas><img id="img">
+</section>
+<script>
+const $ = (id) => document.getElementById(id);
+let snaps = [], minimized = [];
+const clog = (m) => { $('clog').textContent += m + '\n'; };
+$('list').onclick = async () => {
+  snaps = await spike.list();
+  if (snaps.error) { $('wins').textContent = snaps.error; return; }
+  $('wins').innerHTML = snaps.map((w, i) => `<label><input type="checkbox" data-i="${i}"> ${w.appName} — ${w.title.replace(/</g,'&lt;')}${w.elevated===null?' (elevated or protected)':''}</label>`).join('');
+};
+$('min').onclick = async () => {
+  const picked = [...document.querySelectorAll('#wins input:checked')].map((b) => snaps[b.dataset.i]);
+  if (!picked.length) { $('wlog').textContent = 'Nothing selected.'; return; }
+  const r = await spike.minimize(picked);
+  minimized = picked.filter((_, i) => r[i].ok);
+  $('wlog').textContent = JSON.stringify(r.map((x, i) => ({ app: picked[i].appName, ...x })), null, 1);
+};
+$('res').onclick = async () => { $('wlog').textContent = JSON.stringify(await spike.restore(minimized), null, 1); };
+
+let stream;
+$('upload').onclick = async () => { const r = await spike.pickImage(); if (r) { $('img').src = r.dataUrl; clog('uploaded ' + r.path); } };
+$('cam').onclick = async () => {
+  clog('OS camera status before: ' + await spike.cameraStatus());
+  try {
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    const cams = devs.filter((d) => d.kind === 'videoinput');
+    clog('video inputs: ' + cams.length);
+    if (!cams.length) { clog('STATE: no camera found'); return; }
+    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    $('v').srcObject = stream; $('snap').disabled = false; clog('STATE: granted, preview live');
+  } catch (e) {
+    clog('getUserMedia error: ' + e.name + ' ' + e.message);
+    clog(e.name === 'NotAllowedError' ? 'STATE: denied' : e.name === 'NotFoundError' ? 'STATE: no camera found' : e.name === 'NotReadableError' ? 'STATE: camera busy or blocked' : 'STATE: other');
+  }
+  clog('OS camera status after: ' + await spike.cameraStatus());
+};
+$('snap').onclick = () => {
+  const v = $('v'), c = $('c'); c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0); $('img').src = c.toDataURL('image/jpeg', 0.9); clog('captured ' + c.width + 'x' + c.height);
+};
+$('stop').onclick = () => { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; $('v').srcObject = null; $('snap').disabled = true; clog('camera released'); } };
+</script>
+</body></html>
