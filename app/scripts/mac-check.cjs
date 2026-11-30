@@ -70,18 +70,32 @@ function client() {
     if (!mine) { row('Open a test Finder window', false, 'No new Finder window appeared (one may have been open already for your home folder).'); return finish(); }
     row('Open a test Finder window', true, mine.title || '(untitled)');
 
+    // Ask the helper for that one window's state until it matches (apps animate minimize and restore).
+    const waitFor = async (want, ms = 3000) => {
+      const t0 = Date.now();
+      let s = {};
+      while (Date.now() - t0 < ms) {
+        s = await c.send({ cmd: 'state', pid: mine.pid, wid: mine.wid });
+        if (s.exists && s.minimized === want) return { ok: true, after: Date.now() - t0 };
+        await sleep(150);
+      }
+      return { ok: false, after: Date.now() - t0, seen: s.exists ? `still ${s.minimized ? 'minimized' : 'not minimized'}` : 'window not found' };
+    };
+
     const others = before.windows.filter((w) => !w.minimized);
     const m = await c.send({ cmd: 'minimize', pid: mine.pid, wid: mine.wid, startTime: mine.startTime });
     row('Minimize only that window', !!m.ok, m.reason || '');
-    await sleep(400);
+    const isMin = await waitFor(true);
+    row('Test window is minimized', isMin.ok, isMin.ok ? `confirmed after ${isMin.after} ms` : `${isMin.seen} after ${isMin.after} ms`);
     const after = await c.send({ cmd: 'list', exclude: [process.pid] });
     const byId = new Map((after.windows || []).map((w) => [w.id, w]));
-    row('Test window is minimized', byId.get(mine.id)?.minimized === true);
     const changed = others.filter((w) => byId.get(w.id)?.minimized === true).length;
     row('Other windows untouched', changed === 0, `${changed} of ${others.length} changed`);
 
     const r = await c.send({ cmd: 'restore', pid: mine.pid, wid: mine.wid, startTime: mine.startTime });
     row('Restore the test window', !!r.ok, r.reason || '');
+    const isBack = await waitFor(false);
+    row('Test window is back on screen', isBack.ok, isBack.ok ? `confirmed after ${isBack.after} ms` : `${isBack.seen} after ${isBack.after} ms`);
 
     const stale = await c.send({ cmd: 'minimize', pid: mine.pid, wid: 999999999, startTime: mine.startTime });
     row('A window that no longer exists is skipped', !stale.ok && stale.reason === 'gone', stale.reason || '');

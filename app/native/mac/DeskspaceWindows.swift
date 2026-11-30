@@ -2,7 +2,8 @@
 // Build: swiftc -O -o deskspace-windows DeskspaceWindows.swift -framework AppKit -framework ApplicationServices
 //
 // Long-running process. Reads one JSON request per line on stdin, writes one JSON response per line on stdout.
-// Requests: {"cmd":"status","prompt":bool} | {"cmd":"list","exclude":[pid]} | {"cmd":"minimize"|"restore","pid":n,"wid":n}
+// Requests: {"cmd":"status","prompt":bool} | {"cmd":"list","exclude":[pid]} | {"cmd":"state","pid":n,"wid":n}
+//           | {"cmd":"minimize"|"restore","pid":n,"wid":n,"startTime":s}
 // Only ever sets kAXMinimizedAttribute. Never closes windows, never terminates apps.
 import AppKit
 import ApplicationServices
@@ -18,10 +19,19 @@ func attr<T>(_ el: AXUIElement, _ name: String) -> T? {
   return v as? T
 }
 
+// An app that is busy (for example Finder mid-way through the minimize animation) may not answer at once,
+// so allow a second for it and retry once when it reports it couldn't complete.
 func windowsOf(pid: pid_t) -> [AXUIElement] {
   let app = AXUIElementCreateApplication(pid)
-  AXUIElementSetMessagingTimeout(app, 0.5)
-  return (attr(app, kAXWindowsAttribute) as [AXUIElement]?) ?? []
+  _ = AXUIElementSetMessagingTimeout(app, 1.0)
+  for attempt in 0..<2 {
+    var v: CFTypeRef?
+    let err = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &v)
+    if err == .success, let list = v as? [AXUIElement] { return list }
+    if err != .cannotComplete || attempt == 1 { return [] }
+    usleep(150_000)
+  }
+  return []
 }
 
 func wid(of el: AXUIElement) -> CGWindowID? {
@@ -99,6 +109,15 @@ while let line = readLine() {
     if !AXIsProcessTrusted() { reply(["rid": rid, "error": "permission"]); break }
     let ex = Set(((req["exclude"] as? [Int]) ?? []).map { pid_t($0) })
     reply(["rid": rid, "windows": list(exclude: ex)])
+  case "state":
+    // One window's current state, used to confirm a minimize or restore actually took effect.
+    guard let pid = req["pid"] as? Int, let w = req["wid"] as? Int else { reply(["rid": rid, "exists": false]); break }
+    if let el = find(pid: pid_t(pid), wid: CGWindowID(w)) {
+      let minimized: Bool = attr(el, kAXMinimizedAttribute) ?? false
+      reply(["rid": rid, "exists": true, "minimized": minimized])
+    } else {
+      reply(["rid": rid, "exists": false])
+    }
   case "minimize", "restore":
     guard let pid = req["pid"] as? Int, let w = req["wid"] as? Int, let st = req["startTime"] as? String else { reply(["rid": rid, "ok": false, "reason": "unconfirmed"]); break }
     var r = setMinimized(pid: pid_t(pid), wid: CGWindowID(w), startTime: st, cmd == "minimize")
