@@ -67,7 +67,8 @@ function defaultItemName(type, target) {
       return p ? `${host}/${p}` : host;
     } catch { return target; }
   }
-  return path.basename(target) || target;
+  // Split on both separators, so Windows paths (for example from an import) get short names on macOS too.
+  return target.split(/[\\/]+/).filter(Boolean).pop() || target;
 }
 
 function cleanRemembered(list) {

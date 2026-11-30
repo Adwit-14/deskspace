@@ -138,5 +138,7 @@ test('workspace icon and link option are validated', () => {
 
 test('default item names', () => {
   assert.equal(defaultItemName('link', 'https://studio.youtube.com/channel/x'), 'studio.youtube.com/channel');
-  assert.equal(defaultItemName('folder', 'C:\\Users\\me\\Footage'), 'Footage');
+  assert.equal(defaultItemName('folder', 'C:\\Users\\me\\Footage'), 'Footage'); // Windows path, on any OS
+  assert.equal(defaultItemName('folder', '/Users/me/Movies/Footage/'), 'Footage'); // macOS path, trailing slash
+  assert.equal(defaultItemName('file', '/Users/me/notes.md'), 'notes.md');
 });
