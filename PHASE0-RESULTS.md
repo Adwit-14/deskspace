@@ -48,6 +48,28 @@ Run through the app's own messaging between its window and its background proces
 - Thumbnails matched the right windows.
 - Still **untested**: the elevated-app case on a real admin window, and everything on macOS (`native/mac/DeskspaceWindows.swift` has never been compiled).
 
+## macOS results (first real run)
+
+Tested on a MacBook Air (Apple Silicon, arm64), macOS 26, Command Line Tools with Swift 6.3.3, Node 26.3, using `bash scripts/build-mac.sh`.
+
+| Check | Result |
+|---|---|
+| Swift window helper compiles | **Works**, after one fix. The default SDK (MacOSX27.0) was newer than the Swift 6.3.3 compiler. The build now picks a matching SDK by itself, and used MacOSX26.5. |
+| Accessibility permission for Terminal | Granted; the helper reports it as trusted |
+| List windows (title, app) | Works |
+| Minimize one chosen Finder window | **Works**, confirmed within 5 ms |
+| Other windows untouched | Works (0 changed) |
+| Restore it | **Works**, confirmed within 5 ms |
+| Window that no longer exists is skipped | Works ("gone") |
+| Reused window from a different app instance is refused | Works ("changed") |
+| Default browser for "links together" | Detected Chrome (Chromium-based, so supported) |
+| Data store tests | 12 of 12 pass, after making item names split on both `/` and `\` |
+
+Still to check on the Mac:
+- The built .dmg and running the app itself: Deskspace's own Accessibility prompt, the camera, and Minimize from inside the app.
+- Thumbnails (they need Screen Recording permission).
+- Safari, plus other apps' windows (Office, editors).
+
 ## Findings that change the product
 
 1. **Tabbed apps share one window.** Windows 11 Notepad opened `ProjectA-notes.txt`, an unrelated file and `ProjectB-notes.txt` as **tabs in one window**. Its title shows only the active tab. File Explorer can also use tabs, and browsers always do. So:
