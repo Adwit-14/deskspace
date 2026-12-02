@@ -6,9 +6,10 @@ import { ParticleField, pulseField } from './ParticleField.jsx';
 import { WorkspaceDrawer } from './Drawer.jsx';
 import { SettingsDrawer } from './Settings.jsx';
 import { MinimizePicker, REASON } from './Picker.jsx';
+import { SelectItemsDialog } from './SelectItems.jsx';
 import { PhotoFlow, PhotoFrame, RemovePhotoDialog } from './Photo.jsx';
 import { Dialog, Segmented, Toasts, menuHandlers, plural, useContextMenu } from './ui.jsx';
-import { DuplicateIcon, EditIcon, GridIcon, ListIcon, Mark, MinimizeIcon, OpenIcon, PlusIcon, RemoveIcon, RestoreIcon, UpIcon, DownIcon } from './icons.jsx';
+import { ChecklistIcon, DuplicateIcon, EditIcon, GridIcon, ListIcon, Mark, MinimizeIcon, OpenIcon, PlusIcon, RemoveIcon, RestoreIcon, UpIcon, DownIcon } from './icons.jsx';
 import { useTheme } from './theme.js';
 import { play, setSoundsEnabled } from './sounds.js';
 
@@ -25,7 +26,10 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [repeat, setRepeat] = useState(null); // { ws, opened, total }
   const [opening, setOpening] = useState(null);
-  const [picker, setPicker] = useState(null); // workspace id
+  const [picker, setPicker] = useState(null); // workspace id (manual window picker: last resort only)
+  const [pickerReason, setPickerReason] = useState(null); // why the picker opened instead of minimizing directly
+  const [selecting, setSelecting] = useState(null); // workspace id for "Select items to open"
+  const [progress, setProgress] = useState({}); // wsId -> { done, total } while opening
   const [minimized, setMinimized] = useState({}); // wsId -> count of windows Deskspace minimized
   const [missing, setMissing] = useState({}); // wsId -> [itemId] whose file or folder is gone
   const [photoUrl, setPhotoUrl] = useState(null);
@@ -46,6 +50,8 @@ export default function App() {
   const refreshMissing = useCallback(() => api.missingItems().then(setMissing).catch(() => {}), []);
   const refreshMinimized = useCallback(() => api.minimizedCounts().then(setMinimized), []);
   const reloadWorkspaces = useCallback(() => api.getState().then((st) => setState((s) => ({ ...s, workspaces: st.workspaces }))), []);
+
+  useEffect(() => api.onOpenProgress?.((p) => setProgress((s) => ({ ...s, [p.wsId]: { done: p.done, total: p.total } }))), []);
 
   useEffect(() => {
     api.getState().then(setState);
@@ -160,24 +166,33 @@ export default function App() {
     end: () => { setDragging(null); setDragOver(null); },
   };
 
-  const runOpen = async (ws, mode) => {
+  // mode: 'all' | 'missing' | 'selected' (with ids). Items open one by one; progress shows on the card.
+  const runOpen = async (ws, mode, ids) => {
     setRepeat(null);
+    setSelecting(null);
     setOpening(ws.id);
+    setProgress((s) => ({ ...s, [ws.id]: { done: 0, total: mode === 'selected' ? ids.length : ws.items.length } }));
     flash(ws.id, 'open', 50 * Math.min(ws.items.length, 6) + 500); // motion runs alongside; opening never waits for it
     pulseField();
     play('open');
     try {
-      const all = await api.openWorkspace(ws.id, mode);
-      const note = all.find((r) => r.note)?.note;
+      const all = await api.openWorkspace(ws.id, mode, ids);
+      const stopped = all.find((r) => r.note === 'stopped');
+      const note = all.find((r) => r.note && r.note !== 'stopped')?.note;
       const results = all.filter((r) => !r.note);
       const failed = results.filter((r) => !r.ok);
       const together = results.find((r) => r.together)?.together;
       const extra = note ? ' Links opened as tabs: your default browser could not open a separate window.' : together ? ' Links are together in one new browser window.' : '';
-      if (!results.length) notify({ text: 'Nothing left to open.' });
+      if (stopped) notify({ text: `Stopped. Opened ${results.filter((r) => r.ok).length} items; ${stopped.left} were not opened.`, list: failed.map((f) => `${f.name}: ${f.error}`) });
+      else if (!results.length) notify({ text: 'Nothing left to open.' });
       else if (!failed.length) notify({ text: `Opened ${plural(results.length, 'item')} from ${ws.name}.${extra}` });
       else notify({ text: `Opened ${results.length - failed.length} of ${plural(results.length, 'item')}. These did not open:`, list: failed.map((f) => `${f.name}: ${f.error}`) });
       if (failed.length) refreshMissing();
-    } finally { setOpening(null); reloadWorkspaces(); }
+    } finally {
+      setOpening(null);
+      setProgress((s) => { const n = { ...s }; delete n[ws.id]; return n; });
+      reloadWorkspaces();
+    }
   };
 
   const openWs = async (ws) => {
@@ -185,6 +200,23 @@ export default function App() {
     if (st && st.opened.length > 0) setRepeat({ ws, ...st });
     else runOpen(ws, 'all');
   };
+
+  // Minimize: no questions. Deskspace finds the workspace's windows itself; the picker is the last resort.
+  const minimizeWs = async (ws) => {
+    const r = await api.autoMinimize(ws.id);
+    if (r.needsPicker) { setPickerReason(r.reason); setPicker(ws.id); return; }
+    refreshMinimized();
+    flash(ws.id, 'squeeze', 450);
+    play('minimize');
+    const ok = r.results.filter((x) => x.ok).length;
+    const bad = r.results.filter((x) => !x.ok);
+    notify({
+      text: ok ? `Minimized ${plural(ok, 'window')} from ${ws.name}.` : 'No windows were minimized.',
+      list: bad.map((b) => `${b.appName}: ${(REASON[b.reason] || REASON.unconfirmed).toLowerCase()}`),
+      action: { label: 'Choose windows…', onClick: () => { setPickerReason(null); setPicker(ws.id); } },
+    });
+  };
+  const choosePicker = (ws) => { setPickerReason(null); setPicker(ws.id); };
 
   const restoreWs = async (ws) => {
     const results = await api.restoreWindows(ws.id);
@@ -232,10 +264,12 @@ export default function App() {
   const menuFor = (ws) => {
     const i = state.workspaces.findIndex((w) => w.id === ws.id);
     return [
-      { label: 'Open workspace', icon: <OpenIcon />, onClick: () => openWs(ws), disabled: !ws.items.length },
+      { label: 'Open all', icon: <OpenIcon />, onClick: () => openWs(ws), disabled: !ws.items.length },
+      { label: 'Select items to open…', icon: <ChecklistIcon />, onClick: () => setSelecting(ws.id), disabled: !ws.items.length },
       minimized[ws.id] > 0
         ? { label: 'Restore windows', icon: <RestoreIcon />, onClick: () => restoreWs(ws) }
-        : { label: 'Minimize windows…', icon: <MinimizeIcon />, onClick: () => setPicker(ws.id) },
+        : { label: 'Minimize', icon: <MinimizeIcon />, onClick: () => minimizeWs(ws) },
+      { label: 'Choose windows to minimize…', icon: <MinimizeIcon />, onClick: () => choosePicker(ws) },
       'divider',
       { label: 'Edit', icon: <EditIcon />, onClick: () => setEditing({ id: ws.id, isNew: false }) },
       { label: 'Duplicate', icon: <DuplicateIcon />, onClick: () => duplicateWs(ws) },
@@ -246,10 +280,11 @@ export default function App() {
     ];
   };
   const cardProps = (ws, i) => ({
-    ws, index: i, flourish: flourish[ws.id], opening: opening === ws.id, drag,
+    ws, index: i, flourish: flourish[ws.id], opening: opening === ws.id, progress: progress[ws.id], drag,
     minimizedCount: minimized[ws.id] || 0, missingCount: missing[ws.id]?.length || 0,
     onEdit: () => setEditing({ id: ws.id, isNew: false }), onOpen: () => openWs(ws),
-    onMinimize: () => setPicker(ws.id), onRestore: () => restoreWs(ws),
+    onSelectItems: () => setSelecting(ws.id), onStop: () => api.cancelOpen(ws.id),
+    onMinimize: () => minimizeWs(ws), onRestore: () => restoreWs(ws),
     menu: menuHandlers(ctx.openMenu, () => menuFor(ws)),
   });
 
@@ -286,8 +321,9 @@ export default function App() {
             </header>
 
             {!query && (
-              <HeroCarousel list={heroes} minimized={minimized} opening={opening} reduce={reduce}
-                onOpen={openWs} onMinimize={(ws) => setPicker(ws.id)} onRestore={restoreWs}
+              <HeroCarousel list={heroes} minimized={minimized} opening={opening} progress={progress} reduce={reduce}
+                onOpen={openWs} onMinimize={minimizeWs} onRestore={restoreWs}
+                onSelectItems={(ws) => setSelecting(ws.id)} onStop={(ws) => api.cancelOpen(ws.id)}
                 onEdit={(ws) => setEditing({ id: ws.id, isNew: false })} />
             )}
 
@@ -325,8 +361,14 @@ export default function App() {
           onChange={changeWs} onDelete={deleteWs} onClose={() => setEditing(null)} />
       )}
 
+      {selecting && state.workspaces.find((w) => w.id === selecting) && (
+        <SelectItemsDialog ws={state.workspaces.find((w) => w.id === selecting)} missingIds={missing[selecting] || []}
+          onOpen={(ids) => runOpen(state.workspaces.find((w) => w.id === selecting), 'selected', ids)}
+          onClose={() => setSelecting(null)} />
+      )}
+
       {picker && state.workspaces.find((w) => w.id === picker) && (
-        <MinimizePicker ws={state.workspaces.find((w) => w.id === picker)} notify={notify}
+        <MinimizePicker ws={state.workspaces.find((w) => w.id === picker)} notify={notify} fallbackReason={pickerReason}
           onSqueeze={() => { flash(picker, 'squeeze', 450); play('minimize'); }}
           onDone={() => { refreshMinimized(); reloadWorkspaces(); }}
           onClose={() => setPicker(null)} />

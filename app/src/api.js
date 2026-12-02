@@ -20,7 +20,8 @@ function mockApi() {
     if (t === 'link') { try { const u = new URL(target); return u.hostname.replace(/^www\./, ''); } catch { return target; } }
     return target.split(/[\\/]/).filter(Boolean).pop() || target;
   };
-  const clean = (it) => ({ id: it.id || uid(), type: it.type, target: it.target, name: (it.name || '').trim() || nameFor(it.type, it.target) });
+  const clean = (it) => ({ id: it.id || uid(), type: it.type, target: it.target, name: (it.name || '').trim() || nameFor(it.type, it.target), favorite: !!it.favorite });
+  const progressFns = new Set();
   const okLink = (s) => { try { return ['http:', 'https:'].includes(new URL(s).protocol); } catch { return false; } };
   const state = () => structuredClone({ ...d, dataPath: '(browser preview: localStorage)', tags: TAGS, icons: ICONS, platform: 'web' });
   return {
@@ -53,12 +54,21 @@ function mockApi() {
     pathForFile: () => null,
     iconFor: async () => null,
     openStatus: async (id) => { const ws = find(id); const s = opened.get(id) || new Set(); return { opened: ws.items.filter((i) => s.has(i.id)).map((i) => i.id), total: ws.items.length }; },
-    openWorkspace: async (id, mode) => {
+    openWorkspace: async (id, mode, ids = []) => {
       const ws = find(id); const s = opened.get(id) || new Set(); opened.set(id, s);
-      const items = mode === 'missing' ? ws.items.filter((i) => !s.has(i.id)) : ws.items;
+      const items = mode === 'missing' ? ws.items.filter((i) => !s.has(i.id)) : mode === 'selected' ? ws.items.filter((i) => ids.includes(i.id)) : ws.items;
       ws.lastOpenedAt = Date.now(); save();
-      return items.map((i) => { s.add(i.id); return { itemId: i.id, name: i.name, ok: true }; });
+      const out = [];
+      for (let n = 0; n < items.length; n++) {
+        s.add(items[n].id); out.push({ itemId: items[n].id, name: items[n].name, ok: true });
+        progressFns.forEach((fn) => fn({ wsId: id, done: n + 1, total: items.length, name: items[n].name }));
+        if (n < items.length - 1) await new Promise((r) => setTimeout(r, 400));
+      }
+      return out;
     },
+    cancelOpen: async () => true,
+    onOpenProgress: (fn) => { progressFns.add(fn); return () => progressFns.delete(fn); },
+    autoMinimize: async () => ({ needsPicker: true, reason: 'unknown' }),
     openItem: async (id, itemId) => { const ws = find(id); const i = ws.items.find((x) => x.id === itemId); (opened.get(id) || opened.set(id, new Set()).get(id)).add(itemId); return { itemId, name: i.name, ok: true }; },
     // Fake windows so the picker can be previewed. Nothing real is listed or minimized in the browser.
     windowsStatus: async () => ({ supported: true, permission: 'granted' }),

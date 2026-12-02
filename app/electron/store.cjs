@@ -53,8 +53,9 @@ function cleanItem(raw) {
   return {
     id: typeof raw.id === 'string' && raw.id ? raw.id : id(),
     type: raw.type,
-    target,
-    name: cleanName(raw.name, defaultItemName(raw.type, target)),
+    target, // the real path or URL: never changed by renaming
+    name: cleanName(raw.name, defaultItemName(raw.type, target)), // display name inside Deskspace only
+    favorite: !!raw.favorite, // older saves have no flag: not a favorite
   };
 }
 
@@ -226,7 +227,7 @@ class Store {
       exportedAt: new Date().toISOString(),
       workspaces: this.data.workspaces.map((w) => ({
         name: w.name, color: w.color, icon: w.icon, linksInNewWindow: w.linksInNewWindow,
-        items: w.items.map((i) => ({ type: i.type, target: i.target, name: i.name })),
+        items: w.items.map((i) => ({ type: i.type, target: i.target, name: i.name, favorite: i.favorite })),
       })),
     };
   }

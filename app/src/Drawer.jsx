@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { api, isMock } from './api.js';
 import { Dialog, ItemIcon, Switch, trapTab, useContextMenu, menuHandlers } from './ui.jsx';
-import { CloseIcon, CopyIcon, DownIcon, EditIcon, FileIcon, FolderIcon, Glyph, OpenIcon, RemoveIcon, RevealIcon, UpIcon, WarnIcon } from './icons.jsx';
+import { CloseIcon, CopyIcon, DownIcon, EditIcon, FileIcon, FolderIcon, Glyph, OpenIcon, RemoveIcon, RevealIcon, StarIcon, UpIcon, WarnIcon } from './icons.jsx';
 
 const TAG_LABEL = { amber: 'Amber', teal: 'Teal', clay: 'Clay', olive: 'Olive', inkblue: 'Ink blue', sand: 'Sand' };
 const ICON_LABEL = {
@@ -21,72 +21,101 @@ export function normalizeLink(text) {
   } catch { return null; }
 }
 
-function ItemRow({ item, index, count, missing, onRename, onMove, onRemove, onOpen, onFind, onReveal, onCopy, drag, openMenu }) {
+/**
+ * One item in the workspace view. Click selects, double-click (or Enter) opens just this item, the star pins it
+ * to Favorites, the pencil renames it inside Deskspace only (the real file, folder or link is never touched).
+ * Memoized with a single stable `act(kind, item, arg)` callback, so 20+ rows don't all re-render on each change.
+ */
+const ItemRow = memo(function ItemRow({ item, index, count, missing, selected, inFavorites, dragging, dragOver, act, dragApi, openMenu }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.name);
   const inputRef = useRef(null);
   const rowRef = useRef(null);
   useEffect(() => { setDraft(item.name); }, [item.name]);
+  useEffect(() => { if (editing) inputRef.current?.select(); }, [editing]);
   // Remove: the row fades, the list closes the gap, then the change is saved.
   const remove = () => {
     const el = rowRef.current;
-    if (!el || el.closest('.reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return onRemove();
+    if (!el || el.closest('.reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return act('remove', item);
     el.style.height = `${el.offsetHeight}px`;
     void el.offsetHeight;
     el.classList.add('removing');
     el.style.height = '0px';
     el.style.paddingTop = el.style.paddingBottom = '0px';
-    setTimeout(onRemove, 210);
+    setTimeout(() => act('remove', item), 210);
   };
-  useEffect(() => { if (editing) inputRef.current?.select(); }, [editing]);
-  const commit = () => { setEditing(false); const v = draft.trim(); if (v && v !== item.name) onRename(v); else setDraft(item.name); };
+  // Enter or clicking away saves; Esc cancels; an empty name is not allowed (keeps the old one).
+  const commit = () => { setEditing(false); const v = draft.trim(); if (v && v !== item.name) act('rename', item, v); else setDraft(item.name); };
+  const original = item.target.split(/[\\/]+/).filter(Boolean).pop();
+  const renamed = item.type !== 'link' && original && original !== item.name;
   const menuItems = () => [
-    { label: 'Open', icon: <OpenIcon />, onClick: onOpen, disabled: missing },
-    ...(item.type !== 'link' ? [{ label: 'Show in folder', icon: <RevealIcon />, onClick: onReveal, disabled: missing }] : []),
-    { label: item.type === 'link' ? 'Copy link' : 'Copy path', icon: <CopyIcon />, onClick: onCopy },
+    { label: 'Open', icon: <OpenIcon />, onClick: () => act('open', item), disabled: missing },
+    ...(item.type !== 'link' ? [{ label: 'Show in folder', icon: <RevealIcon />, onClick: () => act('reveal', item), disabled: missing }] : []),
+    { label: item.type === 'link' ? 'Copy link' : 'Copy path', icon: <CopyIcon />, onClick: () => act('copy', item) },
     { label: 'Rename', icon: <EditIcon />, onClick: () => setEditing(true) },
-    'divider',
-    { label: 'Move up', icon: <UpIcon />, onClick: () => onMove(-1), disabled: index === 0 },
-    { label: 'Move down', icon: <DownIcon />, onClick: () => onMove(1), disabled: index === count - 1 },
+    { label: item.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: <StarIcon filled={item.favorite} />, onClick: () => act('star', item) },
+    ...(inFavorites ? [] : ['divider',
+      { label: 'Move up', icon: <UpIcon />, onClick: () => act('move', item, -1), disabled: index === 0 },
+      { label: 'Move down', icon: <DownIcon />, onClick: () => act('move', item, 1), disabled: index === count - 1 }]),
     'divider',
     { label: 'Remove', icon: <RemoveIcon />, danger: true, onClick: remove },
   ];
   const handlers = menuHandlers(openMenu, menuItems);
+  const draggable = !inFavorites && !editing;
   return (
     <li
       ref={rowRef}
-      className={`item ${missing ? 'is-missing' : ''} ${drag.dragging === item.id ? 'dragging' : ''} ${drag.over === item.id ? 'drag-over' : ''}`}
-      draggable={!editing}
+      className={`item ${selected ? 'selected' : ''} ${missing ? 'is-missing' : ''} ${dragging ? 'dragging' : ''} ${dragOver ? 'drag-over' : ''}`}
+      draggable={draggable}
       onContextMenu={handlers.onContextMenu}
-      onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('application/x-deskspace-item', item.id); drag.setDragging(item.id); }}
-      onDragEnd={() => { drag.setDragging(null); drag.setOver(null); }}
-      onDragOver={(e) => { if (drag.dragging) { e.preventDefault(); drag.setOver(item.id); } }}
-      onDrop={(e) => { if (drag.dragging) { e.preventDefault(); e.stopPropagation(); drag.drop(item.id); } }}
+      {...(draggable ? {
+        onDragStart: (e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('application/x-deskspace-item', item.id); dragApi.start(item.id); },
+        onDragEnd: dragApi.end,
+        onDragOver: (e) => { if (dragApi.active()) { e.preventDefault(); dragApi.over(item.id); } },
+        onDrop: (e) => { if (dragApi.active()) { e.preventDefault(); e.stopPropagation(); dragApi.drop(item.id); } },
+      } : {})}
     >
-      <span className="item-icon">{missing ? <WarnIcon className="warn-icon" /> : <ItemIcon item={item} />}</span>
-      <span className="item-text">
-        {editing ? (
-          <input ref={inputRef} className="item-rename" value={draft} aria-label="Item name" maxLength={120}
-            onChange={(e) => setDraft(e.target.value)} onBlur={commit}
-            onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { e.stopPropagation(); setDraft(item.name); setEditing(false); } }} />
-        ) : (
-          <button className="item-name" onClick={() => setEditing(true)} title="Rename" onKeyDown={handlers.onKeyDown}>{item.name}</button>
-        )}
-        {missing
-          ? <span className="item-missing">{item.type === 'folder' ? 'Folder' : 'File'} moved or deleted</span>
-          : <span className="item-target" title={item.target}>{item.target}</span>}
-      </span>
+      {editing ? (
+        <span className="item-main">
+          <span className="item-icon"><ItemIcon item={item} /></span>
+          <span className="item-text">
+            <input ref={inputRef} className="item-rename" value={draft} aria-label={`New name for ${item.name}`} maxLength={120}
+              onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+              onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { e.stopPropagation(); setDraft(item.name); setEditing(false); } }} />
+            <span className="item-target">Renames it in Deskspace only. The real {item.type === 'link' ? 'link' : item.type} stays as it is.</span>
+          </span>
+        </span>
+      ) : (
+        <button className="item-main" aria-pressed={selected}
+          title={missing ? undefined : 'Double-click to open'}
+          onClick={() => act('select', item)}
+          onDoubleClick={() => { if (!missing) act('open', item); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!missing) act('open', item); } else handlers.onKeyDown(e); }}>
+          <span className="item-icon">{missing ? <WarnIcon className="warn-icon" /> : <ItemIcon item={item} />}</span>
+          <span className="item-text">
+            <span className="item-name">{item.name}</span>
+            {missing
+              ? <span className="item-missing">{item.type === 'folder' ? 'Folder' : 'File'} moved or deleted</span>
+              : <span className="item-target" title={renamed ? `Original name: ${original}\n${item.target}` : item.target}>{renamed ? `${original} · ${item.target}` : item.target}</span>}
+          </span>
+        </button>
+      )}
       <span className="item-actions">
-        <button className="icon-btn reveal" aria-label={`Move ${item.name} up`} disabled={index === 0} onClick={() => onMove(-1)}><UpIcon /></button>
-        <button className="icon-btn reveal" aria-label={`Move ${item.name} down`} disabled={index === count - 1} onClick={() => onMove(1)}><DownIcon /></button>
+        <button className={`icon-btn star-btn ${item.favorite ? 'on' : ''}`} aria-pressed={!!item.favorite}
+          aria-label={item.favorite ? `Remove ${item.name} from Favorites` : `Add ${item.name} to Favorites`}
+          title={item.favorite ? 'Remove from Favorites' : 'Add to Favorites'} onClick={() => act('star', item)}>
+          <StarIcon filled={item.favorite} />
+        </button>
+        <button className="icon-btn" aria-label={`Rename ${item.name}`} title="Rename" onClick={() => setEditing(true)}><EditIcon /></button>
+        {/* Reordering: drag the row, or right-click (menu key) > Move up / Move down. Kept out of the row so names have room. */}
         <button className="icon-btn reveal" aria-label={`Remove ${item.name}`} onClick={remove}><RemoveIcon /></button>
         {missing
-          ? <button className="btn btn-quiet btn-sm" onClick={onFind} aria-label={`Find it: ${item.name}`}>Find it</button>
-          : <button className="btn btn-quiet btn-sm" onClick={onOpen} aria-label={`Open ${item.name}`}><OpenIcon width={16} height={16} />Open</button>}
+          ? <button className="btn btn-quiet btn-sm" onClick={() => act('find', item)} aria-label={`Find it: ${item.name}`}>Find it</button>
+          : <button className="btn btn-quiet btn-sm" onClick={() => act('open', item)} aria-label={`Open ${item.name}`}><OpenIcon width={16} height={16} />Open</button>}
       </span>
     </li>
   );
-}
+});
 
 export function WorkspaceDrawer({ ws, tags, icons = ['letter'], isNew, missingIds = [], onChange, onClose, onDelete, notify }) {
   const [name, setName] = useState(ws.name);
@@ -96,6 +125,7 @@ export function WorkspaceDrawer({ ws, tags, icons = ['letter'], isNew, missingId
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dragging, setDragging] = useState(null);
   const [over, setOver] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
   const ref = useRef(null);
   const nameRef = useRef(null);
   const latest = useRef(ws);
@@ -199,6 +229,36 @@ export function WorkspaceDrawer({ ws, tags, icons = ['letter'], isNew, missingId
   };
   const linkCount = ws.items.filter((i) => i.type === 'link').length;
 
+  // One stable callback for every row (rows are memoized); it always calls the latest handlers.
+  const handlers = useRef(null);
+  handlers.current = {
+    select: (item) => setSelectedId(item.id),
+    open: (item) => { setSelectedId(item.id); openOne(item); },
+    find: findItem,
+    reveal: (item) => api.revealItem(ws.id, item.id),
+    copy: async (item) => { await api.copyItem(ws.id, item.id); notify({ text: item.type === 'link' ? 'Link copied.' : 'Path copied.' }); },
+    rename: (item, n) => setItems(latest.current.items.map((x) => (x.id === item.id ? { ...x, name: n } : x))),
+    star: (item) => setItems(latest.current.items.map((x) => (x.id === item.id ? { ...x, favorite: !x.favorite } : x))),
+    move: (item, d) => move(latest.current.items.findIndex((x) => x.id === item.id), d),
+    remove: removeItem,
+  };
+  const act = useCallback((kind, item, arg) => handlers.current[kind](item, arg), []);
+  const dragRef = useRef(null);
+  dragRef.current = { dragging, drop: dropOn };
+  const dragApi = useRef({
+    start: (id) => setDragging(id),
+    end: () => { setDragging(null); setOver(null); },
+    over: (id) => setOver(id),
+    active: () => !!dragRef.current.dragging,
+    drop: (id) => dragRef.current.drop(id),
+  }).current;
+  const favorites = ws.items.filter((i) => i.favorite);
+  const rowProps = (item, i, inFavorites) => ({
+    item, index: i, count: ws.items.length, missing: missingIds.includes(item.id), selected: selectedId === item.id,
+    inFavorites, dragging: !inFavorites && dragging === item.id, dragOver: !inFavorites && over === item.id,
+    act, dragApi, openMenu: ctx.openMenu,
+  });
+
   return (
     <>
       <div className="scrim" onClick={onClose} />
@@ -219,6 +279,47 @@ export function WorkspaceDrawer({ ws, tags, icons = ['letter'], isNew, missingId
         </div>
 
         <div className="drawer-body">
+          {favorites.length > 0 && (
+            <section className="item-section" aria-labelledby="fav-title">
+              <h3 id="fav-title" className="list-title">Favorites</h3>
+              <ul className="items" aria-label="Favorites">
+                {favorites.map((item) => <ItemRow key={item.id} {...rowProps(item, ws.items.indexOf(item), true)} />)}
+              </ul>
+            </section>
+          )}
+
+          {ws.items.length > 0 ? (
+            <section className="item-section" aria-labelledby="all-title">
+              <h3 id="all-title" className="list-title">{favorites.length ? 'All items' : 'Items'} <span className="muted num">{ws.items.length}</span></h3>
+              <ul className="items" aria-label="All items">
+                {ws.items.map((item, i) => <ItemRow key={item.id} {...rowProps(item, i, false)} />)}
+              </ul>
+              <span className="muted">Double-click an item to open just that one. Star the ones you use most.</span>
+            </section>
+          ) : (
+            <div className="items-empty">
+              <p>No items yet.</p>
+              <p className="muted">Paste a link below, choose files or folders, or drop them anywhere on this panel.</p>
+            </div>
+          )}
+
+          <div className="field">
+            <label className="field-label" htmlFor="add-link">Add items</label>
+            <div className="add-row">
+              <input id="add-link" className="text-input" placeholder="Paste a link" value={link}
+                aria-invalid={!!linkError} aria-describedby={linkError ? 'link-err' : undefined}
+                onChange={(e) => { setLink(e.target.value); setLinkError(''); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') addLink(); }} />
+              <button className="btn btn-quiet" onClick={addLink} disabled={!link.trim()}>Add link</button>
+            </div>
+            {linkError && <span className="field-error" id="link-err">{linkError}</span>}
+            <div className="add-buttons">
+              <button className="btn btn-quiet" onClick={() => pick('file')}><FileIcon width={18} height={18} />Choose files</button>
+              <button className="btn btn-quiet" onClick={() => pick('folder')}><FolderIcon width={18} height={18} />Choose folders</button>
+            </div>
+            <span className="muted">You can also drop files, folders or links here. Right-click an item for more.</span>
+          </div>
+
           <div className="field">
             <span className="field-label" id="tag-label">Colour</span>
             <div className="swatches" role="radiogroup" aria-labelledby="tag-label">
@@ -259,45 +360,6 @@ export function WorkspaceDrawer({ ws, tags, icons = ['letter'], isNew, missingId
             </div>
           </div>
 
-          <div className="field">
-            <label className="field-label" htmlFor="add-link">Add items</label>
-            <div className="add-row">
-              <input id="add-link" className="text-input" placeholder="Paste a link" value={link}
-                aria-invalid={!!linkError} aria-describedby={linkError ? 'link-err' : undefined}
-                onChange={(e) => { setLink(e.target.value); setLinkError(''); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') addLink(); }} />
-              <button className="btn btn-quiet" onClick={addLink} disabled={!link.trim()}>Add link</button>
-            </div>
-            {linkError && <span className="field-error" id="link-err">{linkError}</span>}
-            <div className="add-buttons">
-              <button className="btn btn-quiet" onClick={() => pick('file')}><FileIcon width={18} height={18} />Choose files</button>
-              <button className="btn btn-quiet" onClick={() => pick('folder')}><FolderIcon width={18} height={18} />Choose folders</button>
-            </div>
-            <span className="muted">You can also drop files, folders or links here. Right-click an item for more.</span>
-          </div>
-
-          {ws.items.length > 0 ? (
-            <ul className="items" aria-label="Items">
-              {ws.items.map((item, i) => (
-                <ItemRow key={item.id} item={item} index={i} count={ws.items.length} missing={missingIds.includes(item.id)}
-                  openMenu={ctx.openMenu}
-                  onRename={(n) => setItems(latest.current.items.map((x) => (x.id === item.id ? { ...x, name: n } : x)))}
-                  onMove={(d) => move(i, d)}
-                  onRemove={() => removeItem(item)}
-                  onOpen={() => openOne(item)}
-                  onFind={() => findItem(item)}
-                  onReveal={() => api.revealItem(ws.id, item.id)}
-                  onCopy={async () => { await api.copyItem(ws.id, item.id); notify({ text: item.type === 'link' ? 'Link copied.' : 'Path copied.' }); }}
-                  drag={{ dragging, over, setDragging, setOver, drop: dropOn }} />
-              ))}
-            </ul>
-          ) : (
-            <div className="items-empty">
-              <p>No items yet.</p>
-              <p className="muted">Paste a link above, choose files or folders, or drop them anywhere on this panel.</p>
-            </div>
-          )}
-
           {linkCount > 0 && (
             <div className="setting">
               <span className="field-label">Open links together in a new window</span>
@@ -309,7 +371,7 @@ export function WorkspaceDrawer({ ws, tags, icons = ['letter'], isNew, missingId
 
         {(ws.remembered || []).length > 0 && (
           <div className="drawer-remembered">
-            <span className="muted">{ws.remembered.length === 1 ? '1 window is' : `${ws.remembered.length} windows are`} remembered as suggestions for Minimize (app and window title only).</span>
+            <span className="muted">{ws.remembered.length === 1 ? '1 window is' : `${ws.remembered.length} windows are`} remembered, so Minimize can find them (app and window title only).</span>
             <button className="btn btn-quiet btn-sm" onClick={async () => onChange(ws.id, null, await api.forgetRemembered(ws.id))}>Forget</button>
           </div>
         )}

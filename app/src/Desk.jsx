@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ItemIcon, plural, menuHandlers } from './ui.jsx';
 import {
   ChevronLeft, ChevronRight, DeskIllustration, EditIcon, Glyph, Mark, MinimizeIcon, PlusIcon, RestoreIcon,
-  SearchIcon, SettingsIcon, WarnIcon, CloseIcon,
+  SearchIcon, SettingsIcon, WarnIcon, CloseIcon, ChecklistIcon, StopIcon,
 } from './icons.jsx';
 import { PhotoFrame } from './Photo.jsx';
 
@@ -129,7 +129,7 @@ export function Sidebar({ workspaces, minimized, missing, activeId, empty, query
 }
 
 /** The workspaces you were last in (up to three), as a swipeable carousel of large cards. */
-export function HeroCarousel({ list, minimized, opening, onOpen, onMinimize, onRestore, onEdit, reduce }) {
+export function HeroCarousel({ list, minimized, opening, progress = {}, onOpen, onSelectItems, onStop, onMinimize, onRestore, onEdit, reduce }) {
   const [i, setI] = useState(0);
   const idx = Math.min(i, list.length - 1);
   useEffect(() => { if (i > list.length - 1) setI(0); }, [list.length, i]);
@@ -139,8 +139,9 @@ export function HeroCarousel({ list, minimized, opening, onOpen, onMinimize, onR
       onKeyDown={(e) => { if (list.length > 1 && e.target === e.currentTarget) { if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); } }}>
       <div className="hero-track" style={{ transform: `translateX(calc(${-idx} * (100% + 48px)))`, transition: reduce ? 'none' : undefined }}>
         {list.map((ws, n) => (
-          <Hero key={ws.id} ws={ws} hidden={n !== idx} minimizedCount={minimized[ws.id] || 0} opening={opening === ws.id}
-            onOpen={() => onOpen(ws)} onMinimize={() => onMinimize(ws)} onRestore={() => onRestore(ws)} onEdit={() => onEdit(ws)} />
+          <Hero key={ws.id} ws={ws} hidden={n !== idx} minimizedCount={minimized[ws.id] || 0} opening={opening === ws.id} progress={progress[ws.id]}
+            onOpen={() => onOpen(ws)} onSelectItems={() => onSelectItems(ws)} onStop={() => onStop(ws)}
+            onMinimize={() => onMinimize(ws)} onRestore={() => onRestore(ws)} onEdit={() => onEdit(ws)} />
         ))}
       </div>
       {list.length > 1 && (
@@ -158,7 +159,7 @@ export function HeroCarousel({ list, minimized, opening, onOpen, onMinimize, onR
   );
 }
 
-function Hero({ ws, hidden, minimizedCount, opening, onOpen, onMinimize, onRestore, onEdit }) {
+function Hero({ ws, hidden, minimizedCount, opening, progress, onOpen, onSelectItems, onStop, onMinimize, onRestore, onEdit }) {
   const shown = ws.items.slice(0, 4);
   const more = ws.items.length - shown.length;
   const ago = timeAgo(ws.lastOpenedAt);
@@ -179,14 +180,38 @@ function Hero({ ws, hidden, minimizedCount, opening, onOpen, onMinimize, onResto
         )}
       </div>
       <div className="hero-actions">
-        {ws.items.length
-          ? <button className="btn btn-on-dark" onClick={onOpen} disabled={opening}>{opening ? 'Opening…' : 'Open workspace'}</button>
-          : <button className="btn btn-on-dark" onClick={onEdit}><PlusIcon width={18} height={18} />Add items</button>}
+        <OpenButtons ws={ws} opening={opening} progress={progress} onOpen={onOpen} onSelectItems={onSelectItems} onStop={onStop} onEdit={onEdit} variant="hero" />
         {minimizedCount > 0
           ? <button className="btn btn-glass" onClick={onRestore}><RestoreIcon width={18} height={18} />Restore</button>
           : <button className="btn btn-glass" onClick={onMinimize}><MinimizeIcon width={18} height={18} />Minimize</button>}
       </div>
     </article>
+  );
+}
+
+/**
+ * "Open all" (shows "Opening 4 of 12" with a progress fill while it runs) and "Select items to open"
+ * (becomes "Stop" while opening). variant: 'card' | 'hero' | 'row'.
+ */
+function OpenButtons({ ws, opening, progress, onOpen, onSelectItems, onStop, onEdit, variant = 'card' }) {
+  const primary = variant === 'hero' ? 'btn btn-on-dark' : variant === 'row' ? 'btn btn-primary btn-sm' : 'btn btn-primary';
+  const quiet = `${variant === 'hero' ? 'btn btn-glass' : variant === 'row' ? 'btn btn-quiet btn-sm' : 'btn btn-quiet btn-icon'}`;
+  if (!ws.items.length) return <button className={primary} onClick={onEdit}><PlusIcon width={18} height={18} />Add items</button>;
+  const total = progress?.total || 0;
+  const step = Math.min((progress?.done || 0) + 1, total);
+  const label = opening ? (total ? `Opening ${step} of ${total}` : 'Opening…') : 'Open all';
+  const pct = opening && total ? Math.round(((progress?.done || 0) / total) * 100) : 0;
+  const withText = variant === 'hero';
+  return (
+    <>
+      <button className={`${primary} open-btn ${opening ? 'is-busy' : ''}`} onClick={onOpen} disabled={opening} style={{ '--p': `${pct}%` }}>
+        <span className="num">{label}</span>
+      </button>
+      {opening
+        ? <button className={quiet} onClick={onStop} title="Stop opening" aria-label="Stop opening"><StopIcon width={18} height={18} />{withText && 'Stop'}</button>
+        : <button className={quiet} onClick={onSelectItems} title="Select items to open" aria-label="Select items to open"><ChecklistIcon width={18} height={18} />{withText && 'Select items'}</button>}
+      {opening && <span className="sr-only" role="status">{label}</span>}
+    </>
   );
 }
 
@@ -200,7 +225,7 @@ function StatusChips({ ws, minimizedCount, missingCount, onEdit }) {
   );
 }
 
-export function WorkspaceCard({ ws, index = 0, flourish, onEdit, onOpen, onMinimize, onRestore, minimizedCount, missingCount, opening, drag, menu }) {
+export function WorkspaceCard({ ws, index = 0, flourish, onEdit, onOpen, onSelectItems, onStop, onMinimize, onRestore, minimizedCount, missingCount, opening, progress, drag, menu }) {
   const chips = ws.items.slice(0, MAX_CHIPS);
   const more = ws.items.length - chips.length;
   const ago = timeAgo(ws.lastOpenedAt);
@@ -226,11 +251,7 @@ export function WorkspaceCard({ ws, index = 0, flourish, onEdit, onOpen, onMinim
       </div>
       <StatusChips ws={ws} minimizedCount={minimizedCount} missingCount={missingCount} onEdit={onEdit} />
       <div className="card-actions">
-        {ws.items.length ? (
-          <button className="btn btn-primary" onClick={onOpen} disabled={opening}>{opening ? 'Opening…' : 'Open workspace'}</button>
-        ) : (
-          <button className="btn btn-primary" onClick={onEdit}><PlusIcon width={18} height={18} />Add items</button>
-        )}
+        <OpenButtons ws={ws} opening={opening} progress={progress} onOpen={onOpen} onSelectItems={onSelectItems} onStop={onStop} onEdit={onEdit} />
         {minimizedCount > 0 ? (
           <>
             <button className="btn btn-quiet" onClick={onRestore} title={`Restore ${plural(minimizedCount, 'window')}`} aria-label={`Restore workspace, ${plural(minimizedCount, 'window')}`}>
@@ -253,7 +274,7 @@ export function WorkspaceCard({ ws, index = 0, flourish, onEdit, onOpen, onMinim
 }
 
 /** List view: one compact row per workspace. */
-export function WorkspaceRow({ ws, onEdit, onOpen, onMinimize, onRestore, minimizedCount, missingCount, opening, drag, menu }) {
+export function WorkspaceRow({ ws, onEdit, onOpen, onSelectItems, onStop, onMinimize, onRestore, minimizedCount, missingCount, opening, progress, drag, menu }) {
   const ago = timeAgo(ws.lastOpenedAt);
   return (
     <li id={`ws-${ws.id}`} className={`ws-row ${drag?.over === ws.id ? 'drag-over' : ''} ${drag?.dragging === ws.id ? 'dragging' : ''}`} data-tag={ws.color}
@@ -272,9 +293,7 @@ export function WorkspaceRow({ ws, onEdit, onOpen, onMinimize, onRestore, minimi
         {minimizedCount > 0 && <span className="status-chip">{minimizedCount} minimized</span>}
       </span>
       <span className="row-actions">
-        {ws.items.length
-          ? <button className="btn btn-primary btn-sm" onClick={onOpen} disabled={opening}>{opening ? 'Opening…' : 'Open'}</button>
-          : <button className="btn btn-primary btn-sm" onClick={onEdit}>Add items</button>}
+        <OpenButtons ws={ws} opening={opening} progress={progress} onOpen={onOpen} onSelectItems={onSelectItems} onStop={onStop} onEdit={onEdit} variant="row" />
         {minimizedCount > 0
           ? <button className="btn btn-quiet btn-sm" onClick={onRestore} aria-label="Restore workspace" title="Restore workspace"><RestoreIcon width={16} height={16} /></button>
           : <button className="btn btn-quiet btn-sm" onClick={onMinimize} aria-label="Minimize workspace" title="Minimize workspace"><MinimizeIcon width={16} height={16} /></button>}

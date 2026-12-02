@@ -13,8 +13,8 @@ The installers are in `app/release/`:
 
 | File | What it is |
 |---|---|
-| `Deskspace Setup 0.2.0.exe` | Installer. You can choose the folder, and it adds Start menu and desktop shortcuts. |
-| `Deskspace-0.2.0-portable.exe` | A single file that runs without installing. |
+| `Deskspace Setup 0.3.0.exe` | Installer. You can choose the folder, and it adds Start menu and desktop shortcuts. |
+| `Deskspace-0.3.0-portable.exe` | A single file that runs without installing. |
 
 **The warning you'll see:** the app isn't code-signed yet, so Windows SmartScreen will say "Windows protected your PC". Click **More info**, then **Run anyway**. This appears once per file.
 
@@ -42,7 +42,7 @@ bash scripts/build-mac.sh
 2. Installs the packages for macOS.
 3. Builds the window helper, then tests it. The test opens one Finder window of your home folder, minimizes it and restores it. Nothing is closed.
 4. Runs the data tests.
-5. Builds `Deskspace.app` and `Deskspace-0.2.0-arm64.dmg` (or `-x64` on Intel) into `app/release/`, and shows them in Finder.
+5. Builds `Deskspace.app` and `Deskspace-0.3.0-arm64.dmg` (or `-x64` on Intel) into `app/release/`, and shows them in Finder.
 
 **For the helper test,** macOS needs Accessibility permission for Terminal. If it isn't on yet, the test stops and says so: turn it on in System Settings > Privacy & Security > Accessibility, then run the script again. To build without the test, use `bash scripts/build-mac.sh --skip-check`. You can rerun just the test any time with `npm run check:mac`.
 
@@ -63,16 +63,30 @@ bash scripts/build-mac.sh
 
 Windows needs no permission to list or minimize windows. The one exception: a window from an app running **as administrator** can't be minimized unless Deskspace also runs as administrator. Deskspace tells you when that happens.
 
+## Opening a workspace
+
+- **Open all** opens every item one at a time, about 0.4 seconds apart, so 10 to 20 items never launch at once. The button shows "Opening 4 of 12" as it goes, and **Stop** halts it. If an item fails, Deskspace skips it, carries on, and lists what failed at the end.
+- **Select items to open** (the checklist button) shows every item with its type. Tick what you need (there's **Select all** and **Clear**), then press **Open**. Nothing opens before that.
+- **One item:** open a workspace's panel, then double-click an item or press its **Open** button. A single click only selects it.
+
 ## How Minimize works
 
-- **Nothing is ticked for you.** You pick each window.
-  - "Opened recently" and "Picked last time" are hints only.
-  - A browser or File Explorer window minimizes with all of its tabs. The list says so.
-- **Only those windows.** Deskspace checks each window again just before acting, and skips it if it has closed or changed.
+- **Minimize asks nothing.** It minimizes this workspace's windows straight away. A window counts as the workspace's when:
+  - it appeared after Deskspace opened this workspace's items (this session), or
+  - it's a window you picked for this workspace before with **Remember** on, or
+  - its title contains one of the workspace's file or folder names, such as "notes.md - Notepad" or "Footage - File Explorer".
+- **The picker is only a last resort.** If Deskspace can't find any such window, for example when you haven't opened the workspace yet today, the picker opens and says so. Tick the windows once with **Remember** on (it is by default here), and Minimize finds them on its own after that. After every Minimize, the message offers **Choose windows…** if you want to adjust.
+- **Good to know:**
+  - A window that opened at the same moment as the workspace's items can be counted as the workspace's.
+  - A browser or File Explorer window minimizes with all of its tabs.
+  - For links, turn on **Open links together in a new window**, so they get a browser window of their own.
 - **Restore** brings back only the windows Deskspace minimized that are still there. For anything that's gone, it offers **Open missing items**.
-- **It never closes anything.** Deskspace has no feature that closes a window or ends a program.
+- **It never closes anything.** Deskspace only minimizes and restores. It has no feature that closes a window or ends a program.
 
 ## Everyday features
+
+- **Favorites:** in a workspace's panel, the star on an item pins it to **Favorites** at the top. It also stays in the full list below. Click the star again to unpin it.
+- **Rename:** the pencil on an item renames it inside Deskspace only. The real file, folder or link is never renamed, moved or changed, so the item still opens. Files and folders show their original name under the new one. Enter saves, Esc cancels, clicking away saves, and an empty name isn't accepted.
 
 - **Search:** the box at the top of the sidebar finds workspaces by name, item names or links (Ctrl F / ⌘F). Esc clears it.
 - **Cards or list:** switch with the two buttons next to "All workspaces".

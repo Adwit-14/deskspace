@@ -42,6 +42,9 @@ export const DuplicateIcon = I(<><rect x="8" y="8" width="12" height="12" rx="2.
 export const ChevronLeft = I(<path d="M15 6l-6 6 6 6" />);
 export const ChevronRight = I(<path d="M9 6l6 6-6 6" />);
 export const WarnIcon = I(<><path d="M12 4l9 16H3z" /><path d="M12 10v4" /><circle cx="12" cy="17" r=".6" /></>);
+export const ChecklistIcon = I(<><path d="M4 6.5l1.5 1.5L8.5 5M4 12.5l1.5 1.5 3-3M4 18.5l1.5 1.5 3-3" /><path d="M12 7h8M12 13h8M12 19h8" /></>);
+export const StarIcon = ({ filled, ...p }) => <svg viewBox="0 0 24 24" aria-hidden="true" {...p}><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>;
+export const StopIcon = I(<rect x="7" y="7" width="10" height="10" rx="2" />);
 export const WindowIcon = I(<><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M3.5 9h17" /></>);
 
 /** Workspace icons: simple line glyphs, drawn white on the colour tile. */

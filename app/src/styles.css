@@ -383,7 +383,8 @@ button, input, a, .card, .hero, .frame, .menu { -webkit-app-region: no-drag; }
 .item:hover .reveal, .item:focus-within .reveal { opacity: 1; }
 
 /* ---------- Dialogs and sheets ---------- */
-.dialog-wrap { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; }
+/* Layers: side panel 5 < messages 6 < dialogs 7, so a message never covers a dialog's buttons. */
+.dialog-wrap { position: fixed; inset: 0; z-index: 7; display: grid; place-items: center; }
 /* Inside a dialog the scrim must sit under the dialog, never over it. */
 .dialog-wrap > .scrim { z-index: 0; }
 .dialog {
@@ -444,7 +445,7 @@ button, input, a, .card, .hero, .frame, .menu { -webkit-app-region: no-drag; }
 .zoom input { flex: 1; accent-color: var(--amber); }
 
 /* ---------- Toasts ---------- */
-.toasts { position: fixed; z-index: 7; left: calc(50% + 132px); bottom: var(--s5); transform: translateX(-50%); display: grid; gap: var(--s2); width: min(520px, calc(100vw - 312px)); pointer-events: none; }
+.toasts { position: fixed; z-index: 6; left: calc(50% + 132px); bottom: var(--s5); transform: translateX(-50%); display: grid; gap: var(--s2); width: min(520px, calc(100vw - 312px)); pointer-events: none; }
 .toast {
   pointer-events: auto; display: flex; align-items: flex-start; gap: var(--s3);
   padding: var(--s3) var(--s4); background: var(--toast-bg); backdrop-filter: blur(16px); color: var(--toast-fg); border-radius: var(--r-card);
@@ -673,3 +674,37 @@ button.status-chip.warn:hover { background: color-mix(in srgb, var(--warn) 22%, 
 .reduce-motion .hero-track { transition: none; }
 .reduce-motion ::view-transition-group(*) { animation: none; }
 @media (prefers-reduced-motion: reduce) { .hero-track { transition: none; } ::view-transition-group(*) { animation: none; } }
+
+/* ================= v2: open controls, favorites, rename ================= */
+
+/* "Open all" progress: the button fills left to right while items open one by one. */
+.open-btn { position: relative; overflow: hidden; isolation: isolate; }
+.open-btn::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; transform-origin: left center;
+  transform: scaleX(calc(var(--p, 0%) / 100%)); background: rgba(27, 26, 23, 0.14);
+  transition: transform 380ms var(--ease);
+}
+.btn-on-dark.open-btn::before { background: rgba(232, 146, 58, 0.28); }
+.open-btn.is-busy:disabled { opacity: 1; cursor: progress; }
+.ws-row { grid-template-columns: 32px minmax(140px, 1.6fr) 80px minmax(120px, 1fr) 128px 186px; }
+@container (max-width: 700px) { .ws-row { grid-template-columns: 32px 1fr 128px 186px; } }
+
+/* Workspace view rows: the main area selects on click and opens on double-click. */
+.item { grid-template-columns: 1fr auto; padding: var(--s1); }
+.item-main {
+  display: grid; grid-template-columns: 24px 1fr; align-items: center; gap: var(--s3); min-width: 0;
+  padding: var(--s1) var(--s2); border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: default;
+}
+.item-main:focus-visible { outline-offset: 0; }
+.item.selected { background: var(--checked); }
+.item.selected:hover, .item.selected:focus-within { background: var(--checked); }
+.item-name { cursor: inherit; display: block; }
+.star-btn { color: var(--muted); }
+.star-btn.on { color: var(--amber); }
+.star-btn.on svg { animation: check-pop 260ms var(--spring); }
+.list-title { display: flex; align-items: baseline; gap: var(--s2); margin-bottom: var(--s2); font-size: var(--t-m); }
+.list-title .muted { font-size: var(--t-s); font-weight: 400; }
+.item-section { display: grid; gap: var(--s1); }
+.item-section > .muted { margin-top: var(--s1); }
+.inline-star { margin-left: var(--s1); color: var(--amber); vertical-align: -2px; }
+.picker-note { padding: var(--s3); border-radius: var(--r-btn); background: var(--checked); }

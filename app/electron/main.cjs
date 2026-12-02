@@ -158,14 +158,20 @@ function registerIpc() {
   });
   handle('icon:get', (p) => (typeof p === 'string' && path.isAbsolute(p) ? iconFor(p) : null));
   handle('open:status', (wsId) => { const ws = store.find(wsId); return ws ? opener.sessionStatus(ws) : null; });
-  handle('open:workspace', async (wsId, mode) => {
+  handle('open:workspace', async (wsId, mode, ids) => {
     const ws = store.find(wsId);
     if (!ws) throw new Error('Workspace not found');
-    await minimizer.noteOpen(ws.id); // hint only: which windows appear in the next seconds
-    const results = await opener.openWorkspace(ws, mode === 'missing' ? 'missing' : 'all');
+    const watched = await minimizer.noteOpen(ws.id); // windows that appear now belong to this workspace (for Minimize)
+    const results = await opener.openWorkspace(ws, ['missing', 'selected'].includes(mode) ? mode : 'all', {
+      ids: Array.isArray(ids) ? ids.filter((i) => typeof i === 'string') : [],
+      onProgress: (p) => mainWindow?.webContents.send('open:progress', { wsId: ws.id, ...p }),
+    });
+    watched();
     if (results.some((x) => x.ok)) store.markOpened(ws.id);
     return results;
   });
+  handle('open:cancel', (wsId) => { opener.cancel(wsId); return true; });
+  handle('windows:autoMinimize', (wsId) => { const ws = store.find(wsId); if (!ws) throw new Error('Workspace not found'); return minimizer.autoMinimize(ws); });
   handle('windows:status', (prompt) => minimizer.status(!!prompt));
   handle('windows:list', (wsId) => {
     const ws = store.find(wsId);
@@ -196,8 +202,9 @@ function registerIpc() {
     const ws = store.find(wsId);
     const item = ws?.items.find((i) => i.id === itemId);
     if (!item) throw new Error('Item not found');
-    return opener.openOne(ws, item).then((x) => { if (x.ok) store.markOpened(ws.id); return x; });
+    return minimizer.noteOpen(ws.id).then((watched) => opener.openOne(ws, item).then((x) => { watched(); if (x.ok) store.markOpened(ws.id); return x; }));
   });
+  if (SMOKE) handle('dev:openLog', () => opener.dryLog());
   handle('settings:set', (patch) => {
     const s = store.setSettings(patch || {});
     if ('launchAtLogin' in (patch || {}) && app.isPackaged) app.setLoginItemSettings({ openAtLogin: s.launchAtLogin });
@@ -227,7 +234,7 @@ app.whenReady().then(() => {
   nativeTheme.themeSource = store.data.settings.theme;
   nativeTheme.on('updated', applyTheme);
   createWindow();
-  if (SMOKE) require({ windows: '../scripts/smoke-windows.cjs', photo: '../scripts/smoke-photo.cjs', particles: '../scripts/smoke-particles.cjs', dialogs: '../scripts/smoke-dialogs.cjs', ui: '../scripts/smoke-ui.cjs' }[process.env.DESKSPACE_SMOKE_KIND] || '../scripts/smoke.cjs')(mainWindow);
+  if (SMOKE) require({ windows: '../scripts/smoke-windows.cjs', photo: '../scripts/smoke-photo.cjs', particles: '../scripts/smoke-particles.cjs', dialogs: '../scripts/smoke-dialogs.cjs', ui: '../scripts/smoke-ui.cjs', v2: '../scripts/smoke-v2.cjs', minimize: '../scripts/smoke-v2-minimize.cjs' }[process.env.DESKSPACE_SMOKE_KIND] || '../scripts/smoke.cjs')(mainWindow);
 });
 
 app.on('second-instance', () => { if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); } });

@@ -136,6 +136,38 @@ test('workspace icon and link option are validated', () => {
   assert.equal(s.find(w.id).icon, 'rocket');
 });
 
+test('a data file from before favorites and display names loads without changes or loss', () => {
+  const dir = tmp();
+  // Exactly the shape version 0.1 saved: no icon, favorite, linksInNewWindow or remembered fields.
+  fs.writeFileSync(path.join(dir, 'deskspace.json'), JSON.stringify({
+    version: 1,
+    workspaces: [{ id: 'old-1', name: 'Fellowship task', color: 'teal', createdAt: 1, items: [
+      { id: 'i1', type: 'link', target: 'https://www.figma.com/file/abc', name: 'Figma file' },
+      { id: 'i2', type: 'folder', target: path.join(dir), name: 'Drive' },
+    ] }],
+    settings: { reducedMotion: true, thumbnails: false, launchAtLogin: false },
+  }));
+  const s = new Store(dir);
+  const ws = s.find('old-1');
+  assert.equal(ws.name, 'Fellowship task');
+  assert.deepEqual(ws.items.map((i) => [i.id, i.name, i.favorite]), [['i1', 'Figma file', false], ['i2', 'Drive', false]]);
+  assert.equal(s.data.settings.reducedMotion, true);
+  assert.equal(s.data.settings.theme, 'system');
+});
+
+test('favorite and display name persist; renaming never changes the real target', () => {
+  const dir = tmp();
+  const s = new Store(dir);
+  const w = s.createWorkspace({ name: 'A' });
+  s.addItems(w.id, [{ type: 'folder', target: dir }]);
+  const item = s.find(w.id).items[0];
+  s.updateWorkspace(w.id, { items: [{ ...item, name: 'My exports', favorite: true }] });
+  const again = new Store(dir).find(w.id).items[0];
+  assert.deepEqual([again.id, again.name, again.favorite, again.target], [item.id, 'My exports', true, dir]);
+  s.updateWorkspace(w.id, { items: [{ ...item, name: '   ' }] }); // empty name: falls back, never blank
+  assert.ok(s.find(w.id).items[0].name.trim().length > 0);
+});
+
 test('default item names', () => {
   assert.equal(defaultItemName('link', 'https://studio.youtube.com/channel/x'), 'studio.youtube.com/channel');
   assert.equal(defaultItemName('folder', 'C:\\Users\\me\\Footage'), 'Footage'); // Windows path, on any OS

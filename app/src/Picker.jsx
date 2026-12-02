@@ -53,11 +53,13 @@ const GROUPS = [
   { key: null, title: 'Other windows' },
 ];
 
-export function MinimizePicker({ ws, onClose, onDone, onSqueeze, notify }) {
+export function MinimizePicker({ ws, onClose, onDone, onSqueeze, notify, fallbackReason }) {
   const [collapsing, setCollapsing] = useState(false);
   const [data, setData] = useState(null);
   const [picked, setPicked] = useState(() => new Set());
-  const [remember, setRemember] = useState((ws.remembered || []).length > 0);
+  // As a fallback (Deskspace couldn't tell which windows are this workspace's), remembering is on by default
+  // so the next Minimize can work on its own.
+  const [remember, setRemember] = useState(fallbackReason === 'unknown' || (ws.remembered || []).length > 0);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(null);
   const ref = useRef(null);
@@ -135,6 +137,9 @@ export function MinimizePicker({ ws, onClose, onDone, onSqueeze, notify }) {
   } else {
     body = (
       <div className="picker-body picker-list">
+        {fallbackReason === 'unknown' && (
+          <p className="picker-note">Deskspace couldn’t tell which windows belong to {ws.name}. Tick them once; with Remember on, Minimize will find them on its own next time.</p>
+        )}
         {GROUPS.map((g) => {
           const rows = data.windows.filter((w) => w.hint === g.key);
           if (!rows.length) return null;
