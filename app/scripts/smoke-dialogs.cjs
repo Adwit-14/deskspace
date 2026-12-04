@@ -55,11 +55,13 @@ module.exports = (win) => {
 
       // Confirm dialog from the editor (Delete workspace -> Cancel).
       await click('.card .card-head');
+      await sleep(400); // the card-to-panel morph runs ~0.4 s; clicks during a page transition are ignored
       await click('.drawer .btn-danger');
       out.confirmCancelHit = await hits('.dialog [data-autofocus]');
       await click('.dialog [data-autofocus]');
       out.confirmClosedByMouse = !(await js(`!!document.querySelector('.dialog-wrap .dialog')`));
       await click('.drawer .btn-primary');
+      await sleep(400); // closing morphs the panel back into the card
 
       // Settings -> Delete all data confirm -> Cancel.
       await click('.side-settings');

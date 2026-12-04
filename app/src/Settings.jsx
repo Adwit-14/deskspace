@@ -4,7 +4,7 @@ import { Dialog, Segmented, Switch, trapTab } from './ui.jsx';
 import { CloseIcon } from './icons.jsx';
 import { play } from './sounds.js';
 
-export function SettingsDrawer({ state, onSettings, onDeletedAll, onImport, onExported, onClose }) {
+export function SettingsDrawer({ state, onSettings, onDeletedAll, onImport, onImportShared, onExported, onClose }) {
   const [confirm, setConfirm] = useState(false);
   const ref = useRef(null);
   const s = state.settings;
@@ -78,6 +78,10 @@ export function SettingsDrawer({ state, onSettings, onDeletedAll, onImport, onEx
               <button className="btn btn-quiet" onClick={() => api.revealData()}>Show folder</button>
             </div>
             <span className="muted">An export holds your workspaces and their items, so you can move them to another computer. Remembered windows and your photo are not included.</span>
+            <div className="add-buttons">
+              <button className="btn btn-quiet" onClick={onImportShared}>Import shared workspace (.zip)…</button>
+            </div>
+            <span className="muted">For a .zip someone made with Share: its files are unzipped into a folder you choose and it appears as a workspace.</span>
             <div className="add-buttons">
               <button className="btn btn-danger" onClick={() => setConfirm(true)}>Delete all data</button>
             </div>

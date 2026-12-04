@@ -72,6 +72,30 @@ export function Switch({ checked, onChange, label }) {
 
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
+/**
+ * Hover tilt and light: the element leans a few degrees toward the cursor and a soft light follows it.
+ * Writes CSS variables straight onto the element (no React re-render per mouse move). Off with reduced motion.
+ */
+export function tiltHandlers(maxDeg = 3) {
+  return {
+    onPointerMove: (e) => {
+      const el = e.currentTarget;
+      if (e.pointerType !== 'mouse' || el.closest('.reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const r = el.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width;
+      const y = (e.clientY - r.top) / r.height;
+      el.style.setProperty('--ry', `${((x - 0.5) * 2 * maxDeg).toFixed(2)}deg`);
+      el.style.setProperty('--rx', `${((0.5 - y) * 2 * maxDeg).toFixed(2)}deg`);
+      el.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
+      el.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
+    },
+    onPointerLeave: (e) => {
+      e.currentTarget.style.setProperty('--rx', '0deg');
+      e.currentTarget.style.setProperty('--ry', '0deg');
+    },
+  };
+}
+
 /** Segmented control (radio group): System / Light / Dark, Cards / List, and so on. */
 export function Segmented({ label, value, options, onChange }) {
   return (

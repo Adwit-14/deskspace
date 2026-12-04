@@ -67,6 +67,12 @@ function mockApi() {
       return out;
     },
     cancelOpen: async () => true,
+    shareScan: async (id) => find(id).items.map((i) => ({ itemId: i.id, ok: true, size: i.type === 'link' ? 0 : 1024 * 1024 * 3, files: i.type === 'folder' ? 12 : i.type === 'file' ? 1 : 0 })),
+    sharePack: async () => ({ canceled: true }), // the browser preview can't write zips
+    shareCancel: async () => true,
+    shareReveal: async () => true,
+    importShared: async () => ({ canceled: true }),
+    onShareProgress: () => () => {},
     onOpenProgress: (fn) => { progressFns.add(fn); return () => progressFns.delete(fn); },
     autoMinimize: async () => ({ needsPicker: true, reason: 'unknown' }),
     openItem: async (id, itemId) => { const ws = find(id); const i = ws.items.find((x) => x.id === itemId); (opened.get(id) || opened.set(id, new Set()).get(id)).add(itemId); return { itemId, name: i.name, ok: true }; },

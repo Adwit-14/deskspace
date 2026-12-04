@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { api, isMock } from './api.js';
 import { Dialog, ItemIcon, Switch, trapTab, useContextMenu, menuHandlers } from './ui.jsx';
-import { CloseIcon, CopyIcon, DownIcon, EditIcon, FileIcon, FolderIcon, Glyph, OpenIcon, RemoveIcon, RevealIcon, StarIcon, UpIcon, WarnIcon } from './icons.jsx';
+import { CloseIcon, CopyIcon, DownIcon, EditIcon, FileIcon, FolderIcon, Glyph, OpenIcon, RemoveIcon, RevealIcon, ShareIcon, StarIcon, UpIcon, WarnIcon } from './icons.jsx';
 
 const TAG_LABEL = { amber: 'Amber', teal: 'Teal', clay: 'Clay', olive: 'Olive', inkblue: 'Ink blue', sand: 'Sand' };
 const ICON_LABEL = {
@@ -117,7 +117,7 @@ const ItemRow = memo(function ItemRow({ item, index, count, missing, selected, i
   );
 });
 
-export function WorkspaceDrawer({ ws, tags, icons = ['letter'], isNew, missingIds = [], onChange, onClose, onDelete, notify }) {
+export function WorkspaceDrawer({ ws, tags, icons = ['letter'], isNew, missingIds = [], morph, onShare, onChange, onClose, onDelete, notify }) {
   const [name, setName] = useState(ws.name);
   const [link, setLink] = useState('');
   const [linkError, setLinkError] = useState('');
@@ -264,7 +264,8 @@ export function WorkspaceDrawer({ ws, tags, icons = ['letter'], isNew, missingId
       <div className="scrim" onClick={onClose} />
       <div
         ref={ref}
-        className={`drawer ${dropping ? 'dropping' : ''}`}
+        className={`drawer ${dropping ? 'dropping' : ''} ${morph ? 'morph' : ''}`}
+        style={morph ? { viewTransitionName: 'ws-panel' } : undefined}
         data-tag={ws.color}
         role="dialog" aria-modal="true" aria-label={`Edit ${ws.name}`}
         onDragOver={(e) => { if (!dragging) { e.preventDefault(); setDropping(true); } }}
@@ -275,6 +276,7 @@ export function WorkspaceDrawer({ ws, tags, icons = ['letter'], isNew, missingId
           <input ref={nameRef} className="name-input" value={name} maxLength={120} aria-label="Workspace name"
             onChange={(e) => setName(e.target.value)} onBlur={saveName}
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          {onShare && ws.items.length > 0 && <button className="icon-btn" aria-label={`Share ${ws.name} as zip`} title="Share as zip" onClick={onShare}><ShareIcon /></button>}
           <button className="icon-btn" aria-label="Close" onClick={() => { saveName(); onClose(); }}><CloseIcon /></button>
         </div>
 

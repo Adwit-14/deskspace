@@ -6,6 +6,7 @@ const { Store, TAGS, ICONS } = require('./store.cjs');
 const opener = require('./opener.cjs');
 const minimizer = require('./minimizer.cjs');
 const photo = require('./photo.cjs');
+const share = require('./share.cjs');
 
 const DEV_URL = process.env.DESKSPACE_DEV_URL; // set by scripts/dev.mjs
 let store;
@@ -171,6 +172,49 @@ function registerIpc() {
     return results;
   });
   handle('open:cancel', (wsId) => { opener.cancel(wsId); return true; });
+
+  // Share a workspace as a .zip; import a shared .zip.
+  let shareCancelled = false;
+  const sharedFiles = new Set(); // zips made in this session (the only files "Show in folder" may reveal)
+  handle('share:scan', (wsId) => { const ws = store.find(wsId); if (!ws) throw new Error('Workspace not found'); return share.scan(ws); });
+  handle('share:pack', async (wsId, ids) => {
+    const ws = store.find(wsId);
+    if (!ws || !Array.isArray(ids)) throw new Error('Bad request');
+    const r = SMOKE && process.env.DESKSPACE_SHARE_OUT ? { filePath: process.env.DESKSPACE_SHARE_OUT } // dev tests only
+      : await dialog.showSaveDialog(mainWindow, {
+        title: `Share ${ws.name}`,
+        defaultPath: path.join(app.getPath('desktop'), `${share.safeName(ws.name)}.zip`),
+        filters: [{ name: 'Zip archive', extensions: ['zip'] }],
+      });
+    if (r.canceled || !r.filePath) return { canceled: true };
+    shareCancelled = false;
+    const out = /\.zip$/i.test(r.filePath) ? r.filePath : `${r.filePath}.zip`;
+    const res = await share.pack(ws, ids.filter((i) => typeof i === 'string'), out, {
+      onProgress: (p) => mainWindow?.webContents.send('share:progress', { wsId, ...p }),
+      isCancelled: () => shareCancelled,
+    });
+    if (res.ok) sharedFiles.add(res.file);
+    return res;
+  });
+  handle('share:cancel', () => { shareCancelled = true; return true; });
+  handle('share:reveal', (file) => { if (sharedFiles.has(file)) shell.showItemInFolder(file); return true; });
+  handle('share:import', async () => {
+    const dev = SMOKE && process.env.DESKSPACE_IMPORT_ZIP; // dev tests only
+    const pickZip = dev ? { filePaths: [process.env.DESKSPACE_IMPORT_ZIP] }
+      : await dialog.showOpenDialog(mainWindow, { title: 'Import a shared workspace', properties: ['openFile'], filters: [{ name: 'Zip archive', extensions: ['zip'] }] });
+    if (pickZip.canceled || !pickZip.filePaths[0]) return { canceled: true };
+    const pickDir = dev ? { filePaths: [process.env.DESKSPACE_IMPORT_DIR] } : await dialog.showOpenDialog(mainWindow, {
+      title: 'Where should its files go?', buttonLabel: 'Unzip here',
+      defaultPath: app.getPath('documents'), properties: ['openDirectory', 'createDirectory'],
+    });
+    if (pickDir.canceled || !pickDir.filePaths[0]) return { canceled: true };
+    const r = await share.importShared(pickZip.filePaths[0], pickDir.filePaths[0], {
+      onProgress: (p) => mainWindow?.webContents.send('share:progress', { wsId: 'import', ...p }),
+    });
+    if (!r.ok) return r;
+    const added = store.importData({ app: 'Deskspace', workspaces: [r.workspace] });
+    return { ok: true, folder: r.folder, name: r.workspace.name, items: added.items, state: stateForUi() };
+  });
   handle('windows:autoMinimize', (wsId) => { const ws = store.find(wsId); if (!ws) throw new Error('Workspace not found'); return minimizer.autoMinimize(ws); });
   handle('windows:status', (prompt) => minimizer.status(!!prompt));
   handle('windows:list', (wsId) => {
@@ -234,7 +278,7 @@ app.whenReady().then(() => {
   nativeTheme.themeSource = store.data.settings.theme;
   nativeTheme.on('updated', applyTheme);
   createWindow();
-  if (SMOKE) require({ windows: '../scripts/smoke-windows.cjs', photo: '../scripts/smoke-photo.cjs', particles: '../scripts/smoke-particles.cjs', dialogs: '../scripts/smoke-dialogs.cjs', ui: '../scripts/smoke-ui.cjs', v2: '../scripts/smoke-v2.cjs', minimize: '../scripts/smoke-v2-minimize.cjs' }[process.env.DESKSPACE_SMOKE_KIND] || '../scripts/smoke.cjs')(mainWindow);
+  if (SMOKE) require({ windows: '../scripts/smoke-windows.cjs', photo: '../scripts/smoke-photo.cjs', particles: '../scripts/smoke-particles.cjs', dialogs: '../scripts/smoke-dialogs.cjs', ui: '../scripts/smoke-ui.cjs', v2: '../scripts/smoke-v2.cjs', minimize: '../scripts/smoke-v2-minimize.cjs', v3: '../scripts/smoke-v3.cjs' }[process.env.DESKSPACE_SMOKE_KIND] || '../scripts/smoke.cjs')(mainWindow);
 });
 
 app.on('second-instance', () => { if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); } });

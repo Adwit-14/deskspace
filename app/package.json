@@ -1,6 +1,6 @@
 {
   "name": "deskspace",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A visual home for your projects",
   "main": "electron/main.cjs",
   "scripts": {
@@ -21,14 +21,17 @@
     "smoke:ui": "vite build && node scripts/run-smoke.cjs ui",
     "check:mac": "node scripts/mac-check.cjs",
     "smoke:v2": "vite build && node scripts/run-smoke.cjs v2",
-    "smoke:minimize": "vite build && node scripts/run-smoke.cjs minimize"
+    "smoke:minimize": "vite build && node scripts/run-smoke.cjs minimize",
+    "smoke:v3": "vite build && node scripts/run-smoke.cjs v3"
   },
   "keywords": [],
   "author": "Deskspace",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "koffi": "^3.3.8"
+    "koffi": "^3.3.8",
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.3.0",

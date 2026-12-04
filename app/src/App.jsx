@@ -7,9 +7,10 @@ import { WorkspaceDrawer } from './Drawer.jsx';
 import { SettingsDrawer } from './Settings.jsx';
 import { MinimizePicker, REASON } from './Picker.jsx';
 import { SelectItemsDialog } from './SelectItems.jsx';
+import { ShareDialog } from './Share.jsx';
 import { PhotoFlow, PhotoFrame, RemovePhotoDialog } from './Photo.jsx';
 import { Dialog, Segmented, Toasts, menuHandlers, plural, useContextMenu } from './ui.jsx';
-import { ChecklistIcon, DuplicateIcon, EditIcon, GridIcon, ListIcon, Mark, MinimizeIcon, OpenIcon, PlusIcon, RemoveIcon, RestoreIcon, UpIcon, DownIcon } from './icons.jsx';
+import { ChecklistIcon, ShareIcon, DuplicateIcon, EditIcon, GridIcon, ListIcon, Mark, MinimizeIcon, OpenIcon, PlusIcon, RemoveIcon, RestoreIcon, UpIcon, DownIcon } from './icons.jsx';
 import { useTheme } from './theme.js';
 import { play, setSoundsEnabled } from './sounds.js';
 
@@ -29,6 +30,7 @@ export default function App() {
   const [picker, setPicker] = useState(null); // workspace id (manual window picker: last resort only)
   const [pickerReason, setPickerReason] = useState(null); // why the picker opened instead of minimizing directly
   const [selecting, setSelecting] = useState(null); // workspace id for "Select items to open"
+  const [sharing, setSharing] = useState(null); // workspace id for "Share as zip"
   const [progress, setProgress] = useState({}); // wsId -> { done, total } while opening
   const [minimized, setMinimized] = useState({}); // wsId -> count of windows Deskspace minimized
   const [missing, setMissing] = useState({}); // wsId -> [itemId] whose file or folder is gone
@@ -218,6 +220,40 @@ export default function App() {
   };
   const choosePicker = (ws) => { setPickerReason(null); setPicker(ws.id); };
 
+  // Card grows into the panel (and shrinks back) with a View Transition; falls back to the slide-in.
+  const MORPH = 'ws-panel';
+  const canMorph = () => document.startViewTransition && !state.settings.reducedMotion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reorderName = (id) => `ws-${id.replace(/[^a-zA-Z0-9-]/g, '')}`;
+  const openEditor = (ws, fromEl) => {
+    if (!fromEl || !canMorph()) { setEditing({ id: ws.id, isNew: false }); return; }
+    fromEl.style.viewTransitionName = MORPH;
+    document.startViewTransition(() => {
+      fromEl.style.viewTransitionName = 'none';
+      flushSync(() => setEditing({ id: ws.id, isNew: false, morph: true }));
+    }).finished.finally(() => { fromEl.style.viewTransitionName = reorderName(ws.id); });
+  };
+  const closeEditor = () => {
+    const el = editing?.morph && document.getElementById(`ws-${editing.id}`);
+    if (!el || !canMorph()) { setEditing(null); return; }
+    const id = editing.id;
+    document.startViewTransition(() => {
+      flushSync(() => setEditing(null));
+      el.style.viewTransitionName = MORPH;
+    }).finished.finally(() => { el.style.viewTransitionName = reorderName(id); });
+  };
+
+  const importShared = async () => {
+    const r = await api.importShared();
+    if (r.canceled) return;
+    if (!r.ok) {
+      notify({ text: { 'not-deskspace': 'That zip wasn’t made with Deskspace’s Share, so it has no workspace inside. You can still unzip it normally.', unsafe: 'That zip was refused: it tries to put files outside the folder you chose.', 'too-big': 'That zip is too large to import (over 50 GB).' }[r.error] || 'That zip could not be imported.' });
+      return;
+    }
+    setState(r.state);
+    refreshMissing();
+    notify({ text: `Imported ${r.name} with ${plural(r.items, 'item')}. Its files are in ${r.folder}.`, ms: 9000 });
+  };
+
   const restoreWs = async (ws) => {
     const results = await api.restoreWindows(ws.id);
     refreshMinimized();
@@ -272,6 +308,7 @@ export default function App() {
       { label: 'Choose windows to minimize…', icon: <MinimizeIcon />, onClick: () => choosePicker(ws) },
       'divider',
       { label: 'Edit', icon: <EditIcon />, onClick: () => setEditing({ id: ws.id, isNew: false }) },
+      { label: 'Share as zip…', icon: <ShareIcon />, onClick: () => setSharing(ws.id), disabled: !ws.items.length },
       { label: 'Duplicate', icon: <DuplicateIcon />, onClick: () => duplicateWs(ws) },
       { label: 'Move up', icon: <UpIcon />, onClick: () => moveWs(ws.id, -1), disabled: i <= 0 },
       { label: 'Move down', icon: <DownIcon />, onClick: () => moveWs(ws.id, 1), disabled: i >= state.workspaces.length - 1 },
@@ -282,7 +319,7 @@ export default function App() {
   const cardProps = (ws, i) => ({
     ws, index: i, flourish: flourish[ws.id], opening: opening === ws.id, progress: progress[ws.id], drag,
     minimizedCount: minimized[ws.id] || 0, missingCount: missing[ws.id]?.length || 0,
-    onEdit: () => setEditing({ id: ws.id, isNew: false }), onOpen: () => openWs(ws),
+    onEdit: (e) => openEditor(ws, e?.currentTarget?.closest?.('.card, .ws-row')), onOpen: () => openWs(ws),
     onSelectItems: () => setSelecting(ws.id), onStop: () => api.cancelOpen(ws.id),
     onMinimize: () => minimizeWs(ws), onRestore: () => restoreWs(ws),
     menu: menuHandlers(ctx.openMenu, () => menuFor(ws)),
@@ -310,7 +347,7 @@ export default function App() {
         photo={<PhotoFrame photoUrl={photoUrl} justPlaced={justPlaced} onAdd={setPhotoFlow} onRemove={() => setConfirmRemovePhoto(true)} />} />
 
       <main className="content" aria-labelledby="desk-heading" style={{ '--n': Math.min(state.workspaces.length, 6) }}>
-        {empty ? <EmptyDesk onNew={createWs} onImport={importData} /> : (
+        {empty ? <EmptyDesk onNew={createWs} onImport={importShared} /> : (
           <>
             <header className="page-head">
               <div className="titles">
@@ -323,7 +360,7 @@ export default function App() {
             {!query && (
               <HeroCarousel list={heroes} minimized={minimized} opening={opening} progress={progress} reduce={reduce}
                 onOpen={openWs} onMinimize={minimizeWs} onRestore={restoreWs}
-                onSelectItems={(ws) => setSelecting(ws.id)} onStop={(ws) => api.cancelOpen(ws.id)}
+                onSelectItems={(ws) => setSelecting(ws.id)} onStop={(ws) => api.cancelOpen(ws.id)} onShare={(ws) => setSharing(ws.id)}
                 onEdit={(ws) => setEditing({ id: ws.id, isNew: false })} />
             )}
 
@@ -358,7 +395,13 @@ export default function App() {
       {editingWs && (
         <WorkspaceDrawer ws={editingWs} tags={state.tags} icons={state.icons} isNew={editing.isNew} notify={notify}
           missingIds={missing[editingWs.id] || []}
-          onChange={changeWs} onDelete={deleteWs} onClose={() => setEditing(null)} />
+          morph={!!editing.morph} onShare={() => setSharing(editingWs.id)}
+          onChange={changeWs} onDelete={deleteWs} onClose={closeEditor} />
+      )}
+
+      {sharing && state.workspaces.find((w) => w.id === sharing) && (
+        <ShareDialog ws={state.workspaces.find((w) => w.id === sharing)} missingIds={missing[sharing] || []} notify={notify}
+          reduce={reduce} onClose={() => setSharing(null)} />
       )}
 
       {selecting && state.workspaces.find((w) => w.id === selecting) && (
@@ -375,7 +418,7 @@ export default function App() {
       )}
 
       {settingsOpen && (
-        <SettingsDrawer state={state} onSettings={setSettings} onImport={importData}
+        <SettingsDrawer state={state} onSettings={setSettings} onImport={importData} onImportShared={importShared}
           onExported={(r) => notify({ text: `Exported ${plural(r.count, 'workspace')}.` })}
           onDeletedAll={(st) => { setState(st); setMinimized({}); setMissing({}); setPhotoUrl(null); setSettingsOpen(false); notify({ text: 'All Deskspace data was deleted.' }); }}
           onClose={() => setSettingsOpen(false)} />

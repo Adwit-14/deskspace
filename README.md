@@ -13,8 +13,8 @@ The installers are in `app/release/`:
 
 | File | What it is |
 |---|---|
-| `Deskspace Setup 0.3.0.exe` | Installer. You can choose the folder, and it adds Start menu and desktop shortcuts. |
-| `Deskspace-0.3.0-portable.exe` | A single file that runs without installing. |
+| `Deskspace Setup 0.4.0.exe` | Installer. You can choose the folder, and it adds Start menu and desktop shortcuts. |
+| `Deskspace-0.4.0-portable.exe` | A single file that runs without installing. |
 
 **The warning you'll see:** the app isn't code-signed yet, so Windows SmartScreen will say "Windows protected your PC". Click **More info**, then **Run anyway**. This appears once per file.
 
@@ -42,7 +42,7 @@ bash scripts/build-mac.sh
 2. Installs the packages for macOS.
 3. Builds the window helper, then tests it. The test opens one Finder window of your home folder, minimizes it and restores it. Nothing is closed.
 4. Runs the data tests.
-5. Builds `Deskspace.app` and `Deskspace-0.3.0-arm64.dmg` (or `-x64` on Intel) into `app/release/`, and shows them in Finder.
+5. Builds `Deskspace.app` and `Deskspace-0.4.0-arm64.dmg` (or `-x64` on Intel) into `app/release/`, and shows them in Finder.
 
 **For the helper test,** macOS needs Accessibility permission for Terminal. If it isn't on yet, the test stops and says so: turn it on in System Settings > Privacy & Security > Accessibility, then run the script again. To build without the test, use `bash scripts/build-mac.sh --skip-check`. You can rerun just the test any time with `npm run check:mac`.
 
@@ -68,6 +68,16 @@ Windows needs no permission to list or minimize windows. The one exception: a wi
 - **Open all** opens every item one at a time, about 0.4 seconds apart, so 10 to 20 items never launch at once. The button shows "Opening 4 of 12" as it goes, and **Stop** halts it. If an item fails, Deskspace skips it, carries on, and lists what failed at the end.
 - **Select items to open** (the checklist button) shows every item with its type. Tick what you need (there's **Select all** and **Clear**), then press **Open**. Nothing opens before that.
 - **One item:** open a workspace's panel, then double-click an item or press its **Open** button. A single click only selects it.
+
+## Sharing a workspace
+
+- **Share as zip** (the share button in a workspace's panel or on the large card, or right-click a workspace) makes one ordinary .zip:
+  - copies of the workspace's files and folders, with everything inside them
+  - `Links.html`, a clickable page with its links
+  - a short README
+- **Choosing what goes in:** the dialog shows each item's size; untick anything you don't want to send. Then choose where to save. It packs with a progress ring, and **Stop** leaves no half-made file. Your own files are only read, never changed.
+- **The person you send it to** can just unzip it on Windows or macOS. If they use Deskspace, **Settings > Import shared workspace (.zip)** (or the link on an empty desk) unzips it into a folder they choose and adds it as a ready workspace, with favorites, names, icon and colour kept.
+- **Safety:** import only accepts a zip made by Deskspace's Share. It never overwrites an existing folder, and it refuses a zip that tries to place files outside the chosen folder.
 
 ## How Minimize works
 

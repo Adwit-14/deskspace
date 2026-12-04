@@ -708,3 +708,91 @@ button.status-chip.warn:hover { background: color-mix(in srgb, var(--warn) 22%, 
 .item-section > .muted { margin-top: var(--s1); }
 .inline-star { margin-left: var(--s1); color: var(--amber); vertical-align: -2px; }
 .picker-note { padding: var(--s3); border-radius: var(--r-btn); background: var(--checked); }
+
+/* ================= v3: share, packing animation, tilt and light, card-to-panel morph ================= */
+
+/* Tilt and light: the card leans toward the cursor; a soft warm light follows it under the content. */
+.tilt {
+  isolation: isolate;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift, 0px));
+  transition: transform 260ms var(--spring), box-shadow var(--dur) var(--ease);
+}
+.card.tilt:hover, .card.tilt:focus-within { --lift: -4px; transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift)); }
+.hero.tilt:hover { --lift: -2px; transform: perspective(1400px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift)); }
+.light {
+  position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(232, 146, 58, 0.13), transparent 65%);
+  transition: opacity 260ms var(--ease);
+}
+.hero .light { background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.16), transparent 60%); }
+.tilt:hover > .light { opacity: 1; }
+[data-theme='dark'] .card .light { background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(232, 146, 58, 0.16), transparent 65%); }
+.reduce-motion .tilt, .reduce-motion .tilt:hover { transform: none; }
+.reduce-motion .light { display: none; }
+@media (prefers-reduced-motion: reduce) { .tilt, .tilt:hover { transform: none; } .light { display: none; } }
+
+.hero-tools { position: absolute; top: var(--s4); right: var(--s4); display: flex; gap: var(--s1); }
+.hero-tools .hero-edit { position: static; }
+
+/* Card grows into the panel: one shared element ('ws-panel') morphs between the card and the drawer. */
+.drawer.morph { animation: none; }
+::view-transition-group(ws-panel) { animation-duration: 380ms; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); z-index: 50; }
+::view-transition-old(ws-panel), ::view-transition-new(ws-panel) { height: 100%; width: 100%; object-fit: cover; object-position: top left; }
+::view-transition-old(ws-panel) { animation: vt-fade-out 220ms var(--ease) both; }
+::view-transition-new(ws-panel) { animation: vt-fade-in 300ms var(--ease) 80ms both; }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-fade-in { from { opacity: 0; } }
+
+/* Progress ring (Share, and inside "Open all" while opening). */
+.ring-track { stroke: color-mix(in srgb, var(--ink) 12%, transparent); }
+.ring-value { stroke: var(--amber); transition: stroke-dashoffset 320ms var(--ease), stroke var(--dur) var(--ease); }
+.ring.is-done .ring-value { stroke: var(--teal); }
+.ring-check { stroke: var(--teal); stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 360ms var(--ease) 180ms forwards; }
+.open-ring { display: inline-grid; margin-right: var(--s1); }
+.open-ring .ring-track { stroke: rgba(27, 26, 23, 0.18); }
+.open-ring .ring-value { stroke: #1b1a17; }
+.btn-on-dark .open-ring .ring-value { stroke: var(--amber); }
+
+/* Share dialog */
+.share-dialog { width: min(600px, calc(100vw - 48px)); }
+.win-row.is-disabled { opacity: 0.6; cursor: default; }
+.share-stage { justify-items: center; gap: var(--s4); padding-top: var(--s5); padding-bottom: var(--s5); }
+.share-status { display: grid; justify-items: center; gap: var(--s1); text-align: center; }
+.share-status strong { font: 600 var(--t-l) var(--font-display); letter-spacing: -0.017em; overflow-wrap: anywhere; }
+
+/* Packing scene: item icons fly in an arc into the box; the lid closes and the zipper draws when done. */
+.pack-scene { position: relative; width: 200px; height: 200px; display: grid; place-items: center; }
+.pack-ring { position: absolute; inset: 16px; display: grid; place-items: center; }
+.pack-box { position: relative; width: 72px; height: 60px; margin-top: 22px; }
+.pack-body {
+  position: absolute; inset: 0; border-radius: 10px; background: linear-gradient(160deg, var(--tag, var(--amber)), color-mix(in srgb, var(--tag, var(--amber)) 65%, #1b1a17));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 10px 22px -10px rgba(0, 0, 0, 0.45);
+}
+.pack-zipper { position: absolute; left: 50%; top: 6px; bottom: 6px; width: 0; border-left: 2px dashed rgba(255, 255, 255, 0.75); transform: scaleY(0); transform-origin: top; }
+.pack-lid {
+  position: absolute; left: -4px; right: -4px; top: -10px; height: 14px; border-radius: 6px; z-index: 2;
+  background: color-mix(in srgb, var(--tag, var(--amber)) 85%, #fff); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+  transform-origin: left bottom; transform: rotate(-38deg) translateY(-6px);
+  transition: transform 420ms var(--spring);
+}
+.pack-scene.is-done .pack-lid { transform: none; }
+.pack-scene.is-done .pack-zipper { animation: zip-draw 360ms var(--ease) 260ms forwards; }
+.pack-scene.is-done .pack-box { animation: box-settle 520ms var(--spring) 120ms; }
+.pack-chip {
+  position: absolute; left: calc(50% - 15px); top: 10px; width: 30px; height: 30px; display: grid; place-items: center; z-index: 1;
+  border-radius: 9px; background: var(--sheet); box-shadow: var(--shadow-rest); color: var(--muted);
+  animation: chip-pack 1.6s cubic-bezier(0.5, 0, 0.75, 0) infinite; animation-delay: calc(var(--n) * 0.2s);
+  opacity: 0;
+}
+.pack-chip img, .pack-chip svg { width: 16px; height: 16px; }
+@keyframes chip-pack {
+  0% { opacity: 0; transform: translate(var(--x), -14px) scale(1) rotate(-8deg); }
+  15% { opacity: 1; }
+  70% { opacity: 1; transform: translate(0, 78px) scale(0.55) rotate(6deg); }
+  85%, 100% { opacity: 0; transform: translate(0, 92px) scale(0.3); }
+}
+@keyframes zip-draw { to { transform: scaleY(1); } }
+@keyframes box-settle { 0% { transform: none; } 35% { transform: scale(1.08, 0.92); } 100% { transform: none; } }
+.share-stage.still .pack-chip { display: none; }
+.reduce-motion .pack-chip { display: none; }
+@media (prefers-reduced-motion: reduce) { .pack-chip { display: none; } }

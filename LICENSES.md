@@ -9,6 +9,7 @@ Checked by reading each package's own LICENSE file (not assumed).
 | Sora (via @fontsource/sora 5.3.0) | Wordmark only | SIL Open Font License 1.1. Copyright 2019 The Sora Project Authors | Yes | Allowed (same terms as Inter) |
 | Electron 45.5.0 | App shell | MIT. Chromium and Node components carry their own licences, which ship as `LICENSES.chromium.html` in the build. | Yes | Allowed |
 | React / React DOM 19 | UI | MIT | Yes (bundled into the app's JavaScript) | Allowed |
+| yazl 3.3.1, yauzl 3.4.0 | Writing and reading the .zip for Share and Import | MIT | Yes | Allowed |
 | koffi 3.3.8 | Windows window listing and minimizing (Win32 calls) | MIT | Yes | Allowed |
 | Vite, @vitejs/plugin-react, electron-builder | Build tools only | MIT | No | n/a |
 | axe-core 4.14.1 | Accessibility scan during development (`?axe` in the dev server) | MPL-2.0 | No (checked: not in the production build) | n/a |

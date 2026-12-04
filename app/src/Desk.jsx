@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ItemIcon, plural, menuHandlers } from './ui.jsx';
+import { ItemIcon, plural, menuHandlers, tiltHandlers } from './ui.jsx';
+import { ProgressRing } from './Share.jsx';
 import {
   ChevronLeft, ChevronRight, DeskIllustration, EditIcon, Glyph, Mark, MinimizeIcon, PlusIcon, RestoreIcon,
-  SearchIcon, SettingsIcon, WarnIcon, CloseIcon, ChecklistIcon, StopIcon,
+  SearchIcon, SettingsIcon, WarnIcon, CloseIcon, ChecklistIcon, StopIcon, ShareIcon,
 } from './icons.jsx';
 import { PhotoFrame } from './Photo.jsx';
 
@@ -49,7 +50,7 @@ export function EmptyDesk({ onNew, onImport }) {
         <h1>Your desk is empty</h1>
         <p className="muted">A workspace keeps the links, files and folders for one project, ready to open together.</p>
         <button className="btn btn-primary" onClick={onNew}><PlusIcon width={18} height={18} />New workspace</button>
-        {onImport && <button className="btn-link" onClick={onImport}>Import from a Deskspace export</button>}
+        {onImport && <button className="btn-link" onClick={onImport}>Import a shared workspace (.zip)</button>}
       </div>
     </div>
   );
@@ -129,7 +130,7 @@ export function Sidebar({ workspaces, minimized, missing, activeId, empty, query
 }
 
 /** The workspaces you were last in (up to three), as a swipeable carousel of large cards. */
-export function HeroCarousel({ list, minimized, opening, progress = {}, onOpen, onSelectItems, onStop, onMinimize, onRestore, onEdit, reduce }) {
+export function HeroCarousel({ list, minimized, opening, progress = {}, onOpen, onSelectItems, onStop, onMinimize, onRestore, onEdit, onShare, reduce }) {
   const [i, setI] = useState(0);
   const idx = Math.min(i, list.length - 1);
   useEffect(() => { if (i > list.length - 1) setI(0); }, [list.length, i]);
@@ -141,7 +142,7 @@ export function HeroCarousel({ list, minimized, opening, progress = {}, onOpen, 
         {list.map((ws, n) => (
           <Hero key={ws.id} ws={ws} hidden={n !== idx} minimizedCount={minimized[ws.id] || 0} opening={opening === ws.id} progress={progress[ws.id]}
             onOpen={() => onOpen(ws)} onSelectItems={() => onSelectItems(ws)} onStop={() => onStop(ws)}
-            onMinimize={() => onMinimize(ws)} onRestore={() => onRestore(ws)} onEdit={() => onEdit(ws)} />
+            onMinimize={() => onMinimize(ws)} onRestore={() => onRestore(ws)} onEdit={() => onEdit(ws)} onShare={onShare && (() => onShare(ws))} />
         ))}
       </div>
       {list.length > 1 && (
@@ -159,13 +160,17 @@ export function HeroCarousel({ list, minimized, opening, progress = {}, onOpen, 
   );
 }
 
-function Hero({ ws, hidden, minimizedCount, opening, progress, onOpen, onSelectItems, onStop, onMinimize, onRestore, onEdit }) {
+function Hero({ ws, hidden, minimizedCount, opening, progress, onOpen, onSelectItems, onStop, onMinimize, onRestore, onEdit, onShare }) {
   const shown = ws.items.slice(0, 4);
   const more = ws.items.length - shown.length;
   const ago = timeAgo(ws.lastOpenedAt);
   return (
-    <article className="hero" data-tag={ws.color} aria-hidden={hidden} inert={hidden || undefined} aria-label={ws.name}>
-      <button className="icon-btn hero-edit" aria-label={`Edit ${ws.name}`} title="Edit" onClick={onEdit}><EditIcon /></button>
+    <article className="hero tilt" data-tag={ws.color} aria-hidden={hidden} inert={hidden || undefined} aria-label={ws.name} {...tiltHandlers(1.2)}>
+      <span className="light" aria-hidden="true" />
+      <div className="hero-tools">
+        {ws.items.length > 0 && onShare && <button className="icon-btn hero-edit" aria-label={`Share ${ws.name} as zip`} title="Share as zip" onClick={onShare}><ShareIcon /></button>}
+        <button className="icon-btn hero-edit" aria-label={`Edit ${ws.name}`} title="Edit" onClick={onEdit}><EditIcon /></button>
+      </div>
       <div className="hero-main">
         <div className="hero-title-row">
           <WsTile ws={ws} size={44} />
@@ -205,6 +210,7 @@ function OpenButtons({ ws, opening, progress, onOpen, onSelectItems, onStop, onE
   return (
     <>
       <button className={`${primary} open-btn ${opening ? 'is-busy' : ''}`} onClick={onOpen} disabled={opening} style={{ '--p': `${pct}%` }}>
+        {opening && <span className="open-ring"><ProgressRing value={total ? (progress?.done || 0) / total : 0} size={16} stroke={2.5} /></span>}
         <span className="num">{label}</span>
       </button>
       {opening
@@ -231,10 +237,12 @@ export function WorkspaceCard({ ws, index = 0, flourish, onEdit, onOpen, onSelec
   const ago = timeAgo(ws.lastOpenedAt);
   return (
     <article id={`ws-${ws.id}`}
-      className={`card ${flourish === 'open' ? 'is-opening' : flourish === 'squeeze' ? 'is-squeezing' : ''} ${drag?.over === ws.id ? 'drag-over' : ''} ${drag?.dragging === ws.id ? 'dragging' : ''}`}
+      className={`card tilt ${flourish === 'open' ? 'is-opening' : flourish === 'squeeze' ? 'is-squeezing' : ''} ${drag?.over === ws.id ? 'drag-over' : ''} ${drag?.dragging === ws.id ? 'dragging' : ''}`}
       data-tag={ws.color} aria-label={ws.name} style={{ '--i': Math.min(index, 6), viewTransitionName: `ws-${ws.id.replace(/[^a-zA-Z0-9-]/g, '')}` }}
       draggable={!!drag?.enabled} onDragStart={(e) => drag?.start(e, ws.id)} onDragOver={(e) => drag?.over_(e, ws.id)} onDrop={(e) => drag?.drop(e, ws.id)} onDragEnd={drag?.end}
+      {...tiltHandlers(3)}
       {...(menu ? { onContextMenu: menu.onContextMenu } : {})}>
+      <span className="light" aria-hidden="true" />
       <div className="card-top">
         <WsTile ws={ws} />
         <h3 className="card-title">
